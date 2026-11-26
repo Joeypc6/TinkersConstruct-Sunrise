@@ -123,7 +123,9 @@ pub(crate) fn break_block(host: &mut dyn ServerHost, pos: Pos, state: BlockState
 
 #[mod_api::sunrise_part]
 impl BlockPart for Tools {
-    fn use_without_item(&self, host: &mut dyn ServerHost, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
+    fn use_without_item(&self, side: HostSide<'_>, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
+        // Server-only, as before the hook fired on both sides.
+        let HostSide::Server(host) = side else { return None };
         let player = host.player(event.click.player)?;
         let level = player.level(&*host)?;
         let entity = host.block_entity(level, event.click.pos)?;
@@ -138,7 +140,9 @@ impl BlockPart for Tools {
 
     /// Mantle's InventoryBlock.use opens the station whatever the hand holds (a held item is not placed or used on it;
     /// sneaking with an item never reaches here).
-    fn use_item_on(&self, _host: &mut dyn ServerHost, _event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
+    fn use_item_on(&self, side: HostSide<'_>, _event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
+        // Server-only, as before the hook fired on both sides.
+        let HostSide::Server(_) = side else { return None };
         Some(InteractionResult::TryWithEmptyHand)
     }
 
@@ -159,9 +163,6 @@ impl BlockEntityPart for Tools {
         Some(Compound::new())
     }
 
-    fn block_entity_ticks(&self, _host: &dyn Host, event: &mut BlockEntityTicksEvent<'_>) {
-        event.ticks = true;
-    }
 
     fn block_entity_tick(&self, event: &mut BlockEntityTickEvent<'_>) {
         let _t = crate::perf::t(crate::perf::BE_STATION);
@@ -222,11 +223,11 @@ impl MenuPart for Tools {
 
 #[mod_api::sunrise_part]
 impl ItemPart for Tools {
-    fn tooltip(&self, host: &dyn ClientHost, event: &mut TooltipEvent<'_>) {
+    fn tooltip(&self, host: &dyn ClientHost, event: &mut TooltipEvent<'_, '_>) {
         ensure_ids(host);
-        tool::tool_tooltip(host, event.stack, event.lines);
-        tool::part_tooltip(host, event.stack, event.lines);
-        modrecipe::crystal_tooltip(host, event.stack, event.lines);
+        crate::compat::push_lines(event.lines, |l| tool::tool_tooltip(host, event.stack, l));
+        crate::compat::push_lines(event.lines, |l| tool::part_tooltip(host, event.stack, l));
+        crate::compat::push_lines(event.lines, |l| modrecipe::crystal_tooltip(host, event.stack, l));
     }
 
     fn use_duration(&self, _host: &dyn Host, event: &mut UseDurationEvent<'_>) {
@@ -268,7 +269,9 @@ impl ItemPart for Tools {
 
     fn hurt_enemy(&self, host: &mut dyn ServerHost, event: &mut HurtEnemyEvent<'_>) {
         ensure_ids(&*host);
-        tool::hurt_enemy(host, event.stack, event.entity);
+        if let Some(stack) = event.stack.project() {
+            tool::hurt_enemy(host, &stack, event.entity);
+        }
     }
 
     /// ModifiableItem.useOn: the right-click tool actions (strip, till, flatten...) and their AOE.
@@ -292,17 +295,19 @@ impl ItemPart for Tools {
         let _t = crate::perf::t(crate::perf::INVENTORY);
         ensure_ids(&*host);
         let Some(player) = host.players().acting_player() else { return };
+        // The current stack, owned (the event lends it through its place since hook version 2).
+        let Some(stack) = event.place.with_stack(host, |s| s.project()).flatten() else { return };
         // IModifiable.verifyTagAfterLoad: a tool given with its materials but no data is built from them.
         let mut fresh = None;
         // A tool without parts (the staffs) is built from no materials.
-        let partless = || data::tooling(&*host).defs.get(sid(event.stack)).is_some_and(|d| d.parts.is_empty());
-        if !tool::tool_initialized(event.stack) && (!tool::tool_materials(event.stack).is_empty() || partless()) {
-            let mut out = event.stack.clone();
+        let partless = || data::tooling(&*host).defs.get(sid(&stack)).is_some_and(|d| d.parts.is_empty());
+        if !tool::tool_initialized(&stack) && (!tool::tool_materials(&stack).is_empty() || partless()) {
+            let mut out = stack.clone();
             if tool::rebuild(&*host, &mut out) {
                 fresh = Some(out);
             } else {
                 static SEEN: std::sync::Mutex<Option<std::collections::HashSet<String>>> = std::sync::Mutex::new(None);
-                let key = format!("{} {:?}", sid(event.stack), tool::tool_materials(event.stack));
+                let key = format!("{} {:?}", sid(&stack), tool::tool_materials(&stack));
                 if SEEN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(key.clone()) {
                     crate::smeltery::util::tlog(&format!("{key} could not be built (slot {})", event.slot));
                 }
@@ -310,21 +315,21 @@ impl ItemPart for Tools {
         }
         let out = match fresh {
             Some(out) => Some(out),
-            None if event.slot < 0 || player.entity().tick_count(&*host).unwrap_or(1) % 20 != 0 || !tool::tool_initialized(event.stack) => return,
-            None => modifier::inventory_tick(&*host, event.stack),
+            None if event.slot < 0 || player.entity().tick_count(&*host).unwrap_or(1) % 20 != 0 || !tool::tool_initialized(&stack) => return,
+            None => modifier::inventory_tick(&*host, &stack),
         };
         if let Some(out) = out {
             let place = ItemPlace::PlayerSlot { player: player.uuid(), slot: event.slot };
             // The whole stack (a stack of shurikens is rebuilt at once: one alone can't go back in beside the rest).
-            let (res, n) = (ItemResource::of(event.stack), event.stack.count());
+            let (res, n) = (ItemResource::of(&stack), stack.count());
             let ok = host.transaction(|host, tx| {
                 if place.extract(host, tx, &res, n) == Ok(n) && place.insert(host, tx, &ItemResource::of(&out), n) == Ok(n) {
                     return Ok(());
                 }
                 Err(())
             });
-            if !tool::tool_initialized(event.stack) {
-                crate::smeltery::util::tlog(&format!("built {} x{n} in slot {}: {}", sid(event.stack), event.slot, if ok.is_ok() { "ok" } else { "refused" }));
+            if !tool::tool_initialized(&stack) {
+                crate::smeltery::util::tlog(&format!("built {} x{n} in slot {}: {}", sid(&stack), event.slot, if ok.is_ok() { "ok" } else { "refused" }));
             }
         }
     }

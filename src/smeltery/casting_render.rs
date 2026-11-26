@@ -118,7 +118,7 @@ fn stream(host: &dyn ClientHost, draw: &mut dyn BlockEntityDrawContext, pos: Pos
 }
 
 fn faucet(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
-    let f = casting::read_faucet(&event.entity.nbt);
+    let f = casting::read_faucet(&event.entity.nbt());
     let facing = facing_of(host, event.state);
     let pos = event.pos;
     let Some(fluid) = f.render.filter(|_| f.state == POURING) else { return };
@@ -135,7 +135,7 @@ fn faucet(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
         cuboid(draw, &fluid, [6.0, 0.0, 6.0], [10.0, 9.0, 8.0], [N, F, F, F, F, F]);
     }
     // A guide scene's faucet: no world block below it, so the scene names how far the stream falls (`hz_scene_bottom`).
-    match gi(&event.entity.nbt, "hz_scene_bottom", 0) {
+    match gi(&event.entity.nbt(), "hz_scene_bottom", 0) {
         b if b > 0 => {
             let to = if facing == 0 { [10.0, 16.0, 10.0] } else { [10.0, 16.0, 8.0] };
             cuboid(draw, &fluid, [6.0, b as f32 - 16.0, 6.0], [to[0], to[1] - 16.0, to[2]], [N, N, F, F, F, F]);
@@ -151,7 +151,7 @@ fn stacks(host: &dyn ClientHost, nbt: &Compound, key: &str) -> Vec<Option<ItemSt
         Some(Tag::List(l)) => l
             .iter()
             .map(|t| match t {
-                Tag::Compound(c) if !c.is_empty() => ItemStack::from_nbt(host, c),
+                Tag::Compound(c) if !c.is_empty() => ItemStack::from_nbt(host, &c),
                 _ => None,
             })
             .collect(),
@@ -176,7 +176,7 @@ pub(crate) fn item_at(draw: &mut dyn BlockEntityDrawContext, stack: &ItemStack, 
 
 fn table(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
     let block = event.block;
-    let nbt = &event.entity.nbt;
+    let nbt = &event.entity.nbt();
     let facing = facing_of(host, event.state);
     let t = casting::cast_tank(nbt);
     let cooling = gi(nbt, "hz_cooling", -1);
@@ -236,7 +236,7 @@ fn table(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
 }
 
 fn channel(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
-    let c = casting::read_channel(&event.entity.nbt);
+    let c = casting::read_channel(&event.entity.nbt());
     let Some(fluid) = c.fluid.clone() else { return };
     let Some(level) = here(host) else { return };
     let pos = event.pos;
@@ -292,7 +292,7 @@ fn channel(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
 fn casting_tank(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
     render::submit(host, event);
     let facing = facing_of(host, event.state);
-    let items = stacks(host, &event.entity.nbt, "hz_items");
+    let items = stacks(host, &event.entity.nbt(), "hz_items");
     let draw = &mut *event.draw;
     draw.push();
     face_frame(draw, facing);

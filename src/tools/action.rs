@@ -250,7 +250,7 @@ fn aoe_positions(host: &dyn Host, level: LevelRef, stack: &ItemStack, origin: Po
 
 /// The face the player is looking at on `pos` (the side hit), up when the look ray finds another block.
 fn side_hit(host: &dyn Host, player: EntityRef, pos: Pos) -> Pos {
-    match player.pick(host, 6.0) {
+    match player.pick(host, 6.0, false) {
         Some(hit) if !hit.miss && hit.block == pos => match hit.face {
             BlockFace::Down => [0, -1, 0],
             BlockFace::Up => [0, 1, 0],
@@ -322,7 +322,7 @@ pub(crate) fn block_broken(host: &mut dyn ServerHost, pos: Pos, state: BlockStat
         } else if tool_broken(&held) {
             break;
         }
-        if level.destroy_block(host, p, !creative, Some(&held), false).is_ok() {
+        if level.destroy_block(host, p, !creative, Some(&held), Some(player.entity()), false).is_ok() {
             if harvest && h != 0.0 {
                 wear(host, living, cost);
             }
@@ -427,7 +427,7 @@ pub(crate) fn use_on(host: &mut dyn ServerHost, event: &UseOnEvent<'_>) -> bool 
         let mut any = false;
         for p in list {
             let Some(held) = living.hand_item(&*host, Hand::Main).filter(|h| !tool_broken(h)) else { break };
-            if harvest(host, level, p, &held) {
+            if harvest(host, level, p, &held, player.entity()) {
                 any = true;
                 wear(host, living, 1);
             }
@@ -486,7 +486,7 @@ fn crop(id: &str) -> Option<(&'static str, &'static str)> {
 
 /// HarvestModule.harvest on one block: a mature crop drops its loot (with the tool) less one seed, and is set back to
 /// age 0.
-fn harvest(host: &mut dyn ServerHost, level: LevelRef, p: Pos, tool: &ItemStack) -> bool {
+fn harvest(host: &mut dyn ServerHost, level: LevelRef, p: Pos, tool: &ItemStack, breaker: EntityRef) -> bool {
     let Some(old) = level.block_state(&*host, p) else { return false };
     let id = old.block().id(&*host).unwrap_or_default().to_owned();
     let Some((mature, seed)) = crop(&id) else { return false };
@@ -495,7 +495,7 @@ fn harvest(host: &mut dyn ServerHost, level: LevelRef, p: Pos, tool: &ItemStack)
         return false;
     }
     let Ok(young) = old.with(&states, "age", "0") else { return false };
-    let Ok(Some(mut drops)) = level.destroy_block(host, p, true, Some(tool), true) else { return false };
+    let Ok(Some(mut drops)) = level.destroy_block(host, p, true, Some(tool), Some(breaker), true) else { return false };
     if let Some(i) = drops.iter().position(|d| sid(d) == seed) {
         match with_count(&drops[i], drops[i].count() - 1) {
             Some(rest) => drops[i] = rest,
@@ -656,7 +656,7 @@ fn shear_other(host: &mut dyn ServerHost, event: &EntityInteractEvent<'_>, e: En
                 }
             }
             let dim = host.dimension().to_string();
-            if host.summon(&dim, "minecraft:cow", at, cow).is_none() {
+            if crate::compat::summon(host, &dim, "minecraft:cow", at, cow).is_none() {
                 return false;
             }
             let _ = e.discard(host);

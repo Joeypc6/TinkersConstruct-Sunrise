@@ -158,7 +158,8 @@ pub(crate) fn register(r: &mut dyn Registrar) {
         (CASTING_TANK_TYPE, vec![CASTING_TANK]),
     ];
     for (ty, blocks) in types {
-        let key = r.block_entity_type(ty).blocks(&blocks).build();
+        // Server: every casting block entity ticks; client: the faucets' and tables' pours (the old ticks hooks).
+        let key = r.block_entity_type(ty).blocks(&blocks).ticker_when(crate::compat::client_ticker(super::casting_render::client_ticks)).build();
         r.block_entity_part(&key, CastingPart).expect("the casting block entity types are native");
         for b in &blocks {
             let k = r.item_key(b);
@@ -655,7 +656,7 @@ fn table_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, block: &str,
     // TableBlock's `has_item`.
     let has = if e.items.iter().any(Option::is_some) { "true" } else { "false" };
     if level.block_property(&*host, pos, "has_item").is_some_and(|v| v != has) {
-        host.set_block_property_with(pos, "has_item", has, 3);
+        crate::compat::set_prop(host, pos, "has_item", has, 3);
     }
     table_visuals(host, level, pos, basin, e);
 }
@@ -690,7 +691,7 @@ fn table_visuals(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, basin: bo
     let vis = format!("{:?}{:?}{}/{}c{cooling}{}", e.nbt.get(&js("hz_items")), t.fluid, t.amount, t.capacity, gs(&e.nbt, "hz_pkey").unwrap_or_default());
     if gs(&e.nbt, "hz_vis").as_deref() != Some(vis.as_str()) {
         ss(&mut e.nbt, "hz_vis", &vis);
-        host.block_entity_sync(pos);
+        crate::compat::be_sync(host, pos);
     }
     let strength = casting_signal(&t, cooling, timer, &e.items);
     let k = key(&*host, pos);
@@ -919,7 +920,7 @@ fn faucet_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fie
     let vis = format!("{}{:?}", f.state == POURING || f.state == POWERED, f.render);
     if gs(&e.nbt, "hz_vis").as_deref() != Some(vis.as_str()) {
         ss(&mut e.nbt, "hz_vis", &vis);
-        host.block_entity_sync(pos);
+        crate::compat::be_sync(host, pos);
     }
 }
 
@@ -1072,7 +1073,7 @@ fn channel_can_connect(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, sid
 }
 
 fn channel_side(host: &dyn Host, level: LevelRef, pos: Pos, side: usize) -> String {
-    level.block_property(host, pos, DIR_NAMES[side]).unwrap_or_else(|| "none".into())
+    level.block_property(host, pos, DIR_NAMES[side]).unwrap_or("none").to_owned()
 }
 
 /// ChannelBlockEntity.trySide: up to `rate` of what may leave into the neighbour on `side`.
@@ -1114,8 +1115,8 @@ fn channel_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fi
     // ChannelBlock.neighborChanged: redstone opens and closes the way down (by level).
     if let Some(p) = with_rt(|r| r.channel_power.remove(&k)) {
         let down = p && channel_can_connect(host, level, pos, 0);
-        host.set_block_property_with(pos, "powered", if p { "true" } else { "false" }, 2);
-        host.set_block_property_with(pos, "down", if down { "true" } else { "false" }, 2);
+        crate::compat::set_prop(host, pos, "powered", if p { "true" } else { "false" }, 2);
+        crate::compat::set_prop(host, pos, "down", if down { "true" } else { "false" }, 2);
     }
     let mut c = read_channel(&e.nbt);
     if c.amount > 0 && c.fluid.is_some() {
@@ -1139,7 +1140,7 @@ fn channel_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fi
     let vis = format!("{:?}{:?}", c.fluid, c.flow.map(|v| v > 0));
     if gs(&e.nbt, "hz_vis").as_deref() != Some(vis.as_str()) {
         ss(&mut e.nbt, "hz_vis", &vis);
-        host.block_entity_sync(pos);
+        crate::compat::be_sync(host, pos);
     }
 }
 
@@ -1157,7 +1158,7 @@ fn channel_use(host: &mut dyn ServerHost, click: &BlockClick<'_>, level: LevelRe
             }
             if hit_face != 0 && is_attached_gauge(&*host, id) {
                 if hit_face != 1 && channel_side(&*host, level, pos, hit_face) == "none" {
-                    host.set_block_property_with(pos, DIR_NAMES[hit_face], "in", 3);
+                    crate::compat::set_prop(host, pos, DIR_NAMES[hit_face], "in", 3);
                 }
                 return None;
             }
@@ -1182,10 +1183,10 @@ fn channel_use(host: &mut dyn ServerHost, click: &BlockClick<'_>, level: LevelRe
     let line = if side == 0 {
         let down = level.block_property(&*host, pos, "down").as_deref() == Some("true");
         if !down && channel_can_connect(host, level, pos, 0) {
-            host.set_block_property_with(pos, "down", "true", 3);
+            crate::compat::set_prop(host, pos, "down", "true", 3);
             ("block.tconstruct.channel.down.out", "Allowed flowing down")
         } else if down {
-            host.set_block_property_with(pos, "down", "false", 3);
+            crate::compat::set_prop(host, pos, "down", "false", 3);
             ("block.tconstruct.channel.down.none", "Disallowed flowing down")
         } else {
             return None;
@@ -1202,7 +1203,7 @@ fn channel_use(host: &mut dyn ServerHost, click: &BlockClick<'_>, level: LevelRe
         if n == "out" && !same && level.capability(host, &FLUIDS, target, Some(DIRS[opposite(side)])).is_none() {
             n = next(n);
         }
-        host.set_block_property_with(pos, DIR_NAMES[side], n, 3);
+        crate::compat::set_prop(host, pos, DIR_NAMES[side], n, 3);
         match n {
             "in" => ("block.tconstruct.channel.side.in", "Set side to flow inwards"),
             "out" => ("block.tconstruct.channel.side.out", "Set side to flow outwards"),
@@ -1217,12 +1218,12 @@ fn channel_use(host: &mut dyn ServerHost, click: &BlockClick<'_>, level: LevelRe
 fn replaceable(host: &dyn Host, level: LevelRef, pos: Pos) -> bool {
     let Some(b) = level.block(host, pos) else { return false };
     let id = b.id(host).unwrap_or_default().to_owned();
-    is_air(&id) || host.block_in_tag(b, "minecraft:replaceable").unwrap_or(false)
+    is_air(&id) || crate::compat::block_tag(host.tags(), b, "minecraft:replaceable").unwrap_or(false)
 }
 
 /// A block item whose block is in `#mantle:gauges/attached`.
 fn is_attached_gauge(host: &dyn Host, item: &str) -> bool {
-    host.block_state_id(item).is_some_and(|s| host.block_in_tag(s.block(), "mantle:gauges/attached").unwrap_or(false))
+    host.block_state_id(item).is_some_and(|s| crate::compat::block_tag(host.tags(), s.block(), "mantle:gauges/attached").unwrap_or(false))
 }
 
 /// ChannelBlock.updateShape: the way down closes over air; a side mirrors a neighbouring same channel, and closes
@@ -1285,7 +1286,7 @@ fn casting_tank_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &m
     let items_now = items_tag(&*host, &e.items);
     if e.nbt.get(&js("hz_items")) != Some(&items_now) {
         e.nbt.insert(js("hz_items"), items_now);
-        host.block_entity_sync(pos);
+        crate::compat::be_sync(host, pos);
     }
     melter::sync(host, level, pos, CASTING_TANK, e, CASTING_TANK_CAPACITY);
 }
@@ -1568,11 +1569,15 @@ impl BlockPart for CastingPart {
         event.output = if block == CASTING_TANK { melter::signal_at(&key) } else { signal_at(&key) };
     }
 
-    fn use_item_on(&self, host: &mut dyn ServerHost, event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
+    fn use_item_on(&self, side: HostSide<'_>, event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
+        // Server-only, as before the hook fired on both sides.
+        let HostSide::Server(host) = side else { return None };
         use_block(host, event.click, true)
     }
 
-    fn use_without_item(&self, host: &mut dyn ServerHost, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
+    fn use_without_item(&self, side: HostSide<'_>, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
+        // Server-only, as before the hook fired on both sides.
+        let HostSide::Server(host) = side else { return None };
         use_block(host, event.click, false)
     }
 }
@@ -1587,9 +1592,6 @@ impl BlockEntityPart for CastingPart {
         Some(Compound::new())
     }
 
-    fn block_entity_ticks(&self, _host: &dyn Host, event: &mut BlockEntityTicksEvent<'_>) {
-        event.ticks = true;
-    }
 
     fn block_entity_tick(&self, event: &mut BlockEntityTickEvent<'_>) {
         let _t = crate::perf::t(crate::perf::BE_CASTING);
@@ -1597,7 +1599,7 @@ impl BlockEntityPart for CastingPart {
     }
 
     fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
-        Some(update_tag(&event.entity.nbt))
+        Some(update_tag(&event.entity.nbt()))
     }
 
     fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
@@ -1606,11 +1608,6 @@ impl BlockEntityPart for CastingPart {
 
     /// A waiting faucet's dust and a cooling cast's smoke run on the client, for every loaded copy
     /// (`casting_render::particles`).
-    fn block_entity_client_ticks(&self, _host: &dyn ClientHost, event: &mut BlockEntityClientTicksEvent<'_>) {
-        if super::casting_render::client_ticks(event.block) {
-            event.ticks = true;
-        }
-    }
 
     fn block_entity_client_tick(&self, event: &mut BlockEntityClientTickEvent<'_>) {
         super::casting_render::client_tick(event);
@@ -1633,15 +1630,15 @@ impl BlockEntityPart for CastingPart {
 
 #[mod_api::sunrise_part]
 impl ItemPart for CastingPart {
-    fn tooltip(&self, host: &dyn ClientHost, event: &mut TooltipEvent<'_>) {
+    fn tooltip(&self, host: &dyn ClientHost, event: &mut TooltipEvent<'_, '_>) {
         ensure_ids(host);
         let id = sid(event.stack);
         if id == CASTING_TANK {
-            containers::tooltip(host, event.stack, event.lines);
+            crate::compat::push_lines(event.lines, |l| containers::tooltip(host, event.stack, l));
         } else if is_casting_block(id) {
             // BlockTooltipItem: the `.tooltip` key's lines.
             let key = format!("block.{}.tooltip", id.replacen(':', ".", 1));
-            containers::block_tooltip(host, &key, event.lines);
+            crate::compat::push_lines(event.lines, |l| containers::block_tooltip(host, &key, l));
         }
     }
 }

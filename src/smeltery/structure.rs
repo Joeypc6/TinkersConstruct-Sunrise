@@ -360,13 +360,13 @@ impl Scan<'_> {
             Part::Floor => format!("tconstruct:{kind}/floor"),
             Part::Tank => format!("tconstruct:{kind}/tanks"),
         };
-        self.host.block_in_tag(b, &tag).unwrap_or_else(|| part_fallback(&id, self.foundry, part))
+        crate::compat::block_tag(self.host.tags(), b, &tag).unwrap_or_else(|| part_fallback(&id, self.foundry, part))
     }
     /// MultiblockCuboid.isInnerBlock: air or `#tconstruct:structure_air`.
     fn air(&self, p: Pos) -> bool {
         let Some((b, id)) = self.block(p) else { return false };
         matches!(id.as_str(), "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air")
-            || self.host.block_in_tag(b, "tconstruct:structure_air").unwrap_or_else(|| matches!(id.as_str(), "minecraft:light" | "tconstruct:glow"))
+            || crate::compat::block_tag(self.host.tags(), b, "tconstruct:structure_air").unwrap_or_else(|| matches!(id.as_str(), "minecraft:light" | "tconstruct:glow"))
     }
     fn loaded(&self, p: Pos) -> bool {
         self.level.is_loaded(self.host, p)
@@ -1136,7 +1136,7 @@ fn melt_entities(host: &mut dyn ServerHost, level: LevelRef, s: &mut Hs, inv: &m
             if left != stack.count() {
                 match with_count(&stack, left) {
                     Some(rest) => {
-                        let _ = item.set_stack(host, rest);
+                        let _ = item.set_stack(host, Some(rest));
                     }
                     None => {
                         ent.discard(host);
@@ -1208,9 +1208,9 @@ fn set_master(host: &mut dyn ServerHost, level: LevelRef, p: Pos, master: Option
     }
     let value = if master.is_some() { "true" } else { "false" };
     if level.block_property(&*host, p, "in_structure").is_some_and(|v| v != value) {
-        host.set_block_property_with(p, "in_structure", value, 2);
+        crate::compat::set_prop(host, p, "in_structure", value, 2);
     }
-    host.block_entity_sync(p);
+    crate::compat::be_sync(host, p);
 }
 
 /// Where a part's NBT says its master is (`masterOffset` from it), while it names one.
@@ -1251,9 +1251,9 @@ fn check_structure(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, block: 
     let formed = result.is_ok();
     let was = level.block_property(&*host, pos, "in_structure").as_deref() == Some("true");
     if formed != was {
-        host.set_block_property_with(pos, "in_structure", if formed { "true" } else { "false" }, 3);
+        crate::compat::set_prop(host, pos, "in_structure", if formed { "true" } else { "false" }, 3);
         if !formed && level.block_property(&*host, pos, "active").as_deref() == Some("true") {
-            host.set_block_property_with(pos, "active", "false", 3);
+            crate::compat::set_prop(host, pos, "active", "false", 3);
         }
     }
     let old = s.shape.take().or_else(|| read_shape(&e.nbt).filter(|_| was));
@@ -1538,7 +1538,7 @@ fn controller_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, block: 
                 _ => {
                     let lit = if s.fuel > 0 { "true" } else { "false" };
                     if level.block_property(&*host, pos, "active").is_some_and(|v| v != lit) {
-                        host.set_block_property_with(pos, "active", lit, 3);
+                        crate::compat::set_prop(host, pos, "active", lit, 3);
                     }
                     s.fuel = (s.fuel - s.fuel_rate).max(0);
                 }
@@ -1600,7 +1600,7 @@ fn controller_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, block: 
     let vis = format!("{:?}|{}|{:?}|{:?}|{:?}|{}|{:?}", s.tank.fluids, s.tank.capacity, get_pos(&e.nbt, "hz_min"), get_pos(&e.nbt, "hz_max"), gia(&e.nbt, "hz_tanks"), render[..render_len].join(","), get_pos(&e.nbt, "hz_error"));
     if s.tank_changed || gs(&e.nbt, "hz_vis").as_deref() != Some(vis.as_str()) {
         ss(&mut e.nbt, "hz_vis", &vis);
-        host.block_entity_sync(pos);
+        crate::compat::be_sync(host, pos);
     }
     // getComparatorInputOverride: the tank's fill.
     let strength = signal(s.tank.contained().min(i64::from(i32::MAX)) as i32, s.tank.capacity);
@@ -1641,7 +1641,7 @@ fn io_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, block: &str, e:
         e.nbt.insert(js("masterOffset"), offset_tag([0, 0, 0]));
         ss(&mut e.nbt, "masterBlock", "");
         if level.block_property(&*host, pos, "in_structure").as_deref() == Some("true") {
-            host.set_block_property_with(pos, "in_structure", "false", 2);
+            crate::compat::set_prop(host, pos, "in_structure", "false", 2);
         }
     }
     if is_duct(block) {
@@ -1679,7 +1679,7 @@ fn io_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, block: &str, e:
     let vis = format!("{master:?}{:?}{bottom}", gs(&e.nbt, "hz_filter"));
     if gs(&e.nbt, "hz_vis").as_deref() != Some(vis.as_str()) {
         ss(&mut e.nbt, "hz_vis", &vis);
-        host.block_entity_sync(pos);
+        crate::compat::be_sync(host, pos);
     }
 }
 
@@ -2289,22 +2289,30 @@ impl BlockPart for StructurePart {
         event.output = signal_at(&key);
     }
 
-    fn use_item_on(&self, host: &mut dyn ServerHost, event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
+    fn use_item_on(&self, side: HostSide<'_>, event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
+        // Server-only, as before the hook fired on both sides.
+        let HostSide::Server(host) = side else { return None };
         use_block(host, event.click, true)
     }
 
-    fn use_without_item(&self, host: &mut dyn ServerHost, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
+    fn use_without_item(&self, side: HostSide<'_>, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
+        // Server-only, as before the hook fired on both sides.
+        let HostSide::Server(host) = side else { return None };
         use_block(host, event.click, false)
     }
 }
 
 #[mod_api::sunrise_part]
 impl BlockPart for WallPart {
-    fn use_item_on(&self, host: &mut dyn ServerHost, event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
+    fn use_item_on(&self, side: HostSide<'_>, event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
+        // Server-only, as before the hook fired on both sides.
+        let HostSide::Server(host) = side else { return None };
         use_block(host, event.click, true)
     }
 
-    fn use_without_item(&self, host: &mut dyn ServerHost, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
+    fn use_without_item(&self, side: HostSide<'_>, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
+        // Server-only, as before the hook fired on both sides.
+        let HostSide::Server(host) = side else { return None };
         use_block(host, event.click, false)
     }
 }
@@ -2319,9 +2327,6 @@ impl BlockEntityPart for StructurePart {
         Some(Compound::new())
     }
 
-    fn block_entity_ticks(&self, _host: &dyn Host, event: &mut BlockEntityTicksEvent<'_>) {
-        event.ticks = true;
-    }
 
     fn block_entity_tick(&self, event: &mut BlockEntityTickEvent<'_>) {
         let _t = crate::perf::t(crate::perf::BE_STRUCTURE);
@@ -2329,7 +2334,7 @@ impl BlockEntityPart for StructurePart {
     }
 
     fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
-        Some(update_tag(&event.entity.nbt))
+        Some(update_tag(&event.entity.nbt()))
     }
 
     fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
@@ -2337,7 +2342,7 @@ impl BlockEntityPart for StructurePart {
     }
 
     fn block_entity_render_bounding_box(&self, _host: &dyn ClientHost, event: &mut BlockEntityRenderBoundingBoxEvent<'_>) {
-        super::structure_screen::render_bounds(event.pos, event.entity, event.bounds);
+        super::structure_screen::render_bounds(event.pos, &event.entity.nbt(), event.bounds);
     }
 
     fn menu_quick_move(&self, event: &mut MenuQuickMoveEvent<'_>) -> Flow {

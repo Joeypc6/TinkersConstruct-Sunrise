@@ -572,7 +572,11 @@ pub(crate) enum GenError {
 
 fn configuration(host: &dyn Host) -> Result<Configuration, GenError> {
     let id = Identifier::parse(CONFIGURATION).map_err(|_| GenError::InvalidConfig)?;
-    let bytes = host.resource(PackType::ServerData, &id).ok_or(GenError::InvalidConfig)?;
+    let mut bytes = Vec::new();
+    match host.open_resource(PackType::ServerData, &id) {
+        Ok(Some(mut reader)) => std::io::Read::read_to_end(&mut reader, &mut bytes).map_err(|_| GenError::InvalidConfig)?,
+        Ok(None) | Err(_) => return Err(GenError::InvalidConfig),
+    };
     let json: Value = match serde_json::from_slice(&bytes) {
         Ok(v @ Value::Object(_)) => v,
         Ok(_) | Err(_) => {

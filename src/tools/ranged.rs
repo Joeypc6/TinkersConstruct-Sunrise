@@ -110,7 +110,7 @@ fn shoot(host: &mut dyn ServerHost, living: LivingRef, owner: u128, tool: &ItemS
     if let Some(item) = with_count(ammo, 1).and_then(|a| a.to_nbt(&*host)) {
         nbt.insert(js("item"), Tag::Compound(item));
     }
-    let id = host.summon(&dim.to_string(), kind, [eye[0], eye[1] - 0.1, eye[2]], nbt);
+    let id = crate::compat::summon(host, &dim.to_string(), kind, [eye[0], eye[1] - 0.1, eye[2]], nbt);
     if id.is_none() {
         tlog(&format!("the arrow of {} could not spawn", sid(tool)));
     }
@@ -477,7 +477,14 @@ pub(crate) fn sling_client(host: &mut dyn ClientHost, stack: &ItemStack, time_le
         let force = f64::from(sling_power(stack) * c * s.force.abs());
         let feet = cam.position;
         let below = [feet[0].floor() as i32, (feet[1] - 0.05).floor() as i32, feet[2].floor() as i32];
-        let on_ground = !host.block_collision(below).is_empty() && feet[1] - feet[1].floor() < 0.05;
+        let mut solid = false;
+        if let Some(level) = crate::compat::here(&*host) {
+            let _ = level.visit_block_collision(&*host, below, &mut |_| {
+                solid = true;
+                std::ops::ControlFlow::Break(())
+            });
+        }
+        let on_ground = solid && feet[1] - feet[1].floor() < 0.05;
         let ok = s.target != 1 || (on_ground && host.raycast(5.0).is_some());
         if c <= 0.0 || force <= 0.0 || !ok {
             tlog(&format!("sling leap refused: charge {c}, force {force}, on ground {on_ground}, target {}", s.target));

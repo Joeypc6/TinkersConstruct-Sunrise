@@ -149,7 +149,7 @@ fn find(host: &dyn Host, fluid: &str) -> Option<&'static Value> {
         if let Some(id) = f["fluid"].as_str() {
             return id == fluid;
         }
-        f["tag"].as_str().is_some_and(|t| host.fluid_in_tag(fluid, t).unwrap_or(false) || host.fluid_in_tag(fluid, &crate::smeltery::recipes::c_tag(t)).unwrap_or(false) || t.rsplit(':').next() == fluid.rsplit(':').next())
+        f["tag"].as_str().is_some_and(|t| crate::compat::fluid_tag(&*host, fluid, t).unwrap_or(false) || crate::compat::fluid_tag(&*host, fluid, &crate::smeltery::recipes::c_tag(t)).unwrap_or(false) || t.rsplit(':').next() == fluid.rsplit(':').next())
     })
 }
 
@@ -248,7 +248,7 @@ fn apply(host: &mut dyn ServerHost, effect: &Value, level: f32, attacker: Living
         }
         "tconstruct:cure_effects" => {
             let Some(living) = host.living(target) else { return false };
-            let list = living.effects(&*host).unwrap_or_default();
+            let list = crate::compat::effects(living, &*host).unwrap_or_default();
             for e in &list {
                 let _ = living.remove_effect(host, e.id);
             }
@@ -331,34 +331,29 @@ pub(crate) fn bucket_pickup(host: &mut dyn ServerHost, living: LivingRef, hand: 
     let level = here(&*host)?;
     let reach = 5.0;
     let end = [eye[0] + look[0] * reach, eye[1] + look[1] * reach, eye[2] + look[2] * reach];
-    let solid = level.clip(&*host, eye, end, ClipBlock::Outline, ClipFluid::None).filter(|h| !h.miss);
-    let max = solid.map_or(reach, |h| ((h.location[0] - eye[0]).powi(2) + (h.location[1] - eye[1]).powi(2) + (h.location[2] - eye[2]).powi(2)).sqrt());
-    tlog(&format!("bucketing ray from {eye:?} along {look:?}, solid at {max:.2}"));
-    let mut t = 0.0;
-    while t <= max {
-        let p = [(eye[0] + look[0] * t).floor() as i32, (eye[1] + look[1] * t).floor() as i32, (eye[2] + look[2] * t).floor() as i32];
-        if let Some(fs) = level.fluid_state(&*host, p).filter(|f| f.source) {
-            let id = fs.fluid.id(&*host).unwrap_or_default().to_owned();
-            if cur.as_deref().is_some_and(|c| c != id) {
-                return None;
-            }
-            let block = level.block_state(&*host, p)?.block().id(&*host).unwrap_or_default().to_owned();
-            if block != fluid_block(&id) {
-                return None;
-            }
-            let air = host.block_state_id("minecraft:air")?;
-            if !matches!(level.set_block(host, p, air, BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS), Ok(true)) {
-                return None;
-            }
-            let mut out = stack.clone();
-            set_fluid(&mut out, Some((&id, n + 1000)));
-            tlog(&format!("bucketing picked up {id} at {p:?}: {} mB", n + 1000));
-            let _ = hand;
-            return Some(out);
-        }
-        t += 0.1;
+    // Item.getPlayerPOVHitResult(level, player, ClipContext.Fluid.SOURCE_ONLY): the first block outline or fluid
+    // source on the look (sunrise#4630).
+    let hit = level.clip(&*host, eye, end, ClipBlock::Outline, ClipFluid::SourceOnly).filter(|h| !h.miss)?;
+    let p = hit.block;
+    tlog(&format!("bucketing ray from {eye:?} along {look:?}: hit {p:?}"));
+    let fs = level.fluid_state(&*host, p).filter(|f| f.source)?;
+    let id = fs.fluid.id(&*host).unwrap_or_default().to_owned();
+    if cur.as_deref().is_some_and(|c| c != id) {
+        return None;
     }
-    None
+    let block = level.block_state(&*host, p)?.block().id(&*host).unwrap_or_default().to_owned();
+    if block != fluid_block(&id) {
+        return None;
+    }
+    let air = host.block_state_id("minecraft:air")?;
+    if !matches!(level.set_block(host, p, air, BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS), Ok(true)) {
+        return None;
+    }
+    let mut out = stack.clone();
+    set_fluid(&mut out, Some((&id, n + 1000)));
+    tlog(&format!("bucketing picked up {id} at {p:?}: {} mB", n + 1000));
+    let _ = hand;
+    Some(out)
 }
 
 /// BucketModule.afterBlockUse (sneaking): 1000 mB placed in the clicked block or the one beside the face.
@@ -373,7 +368,7 @@ pub(crate) fn bucket_place(host: &mut dyn ServerHost, living: LivingRef, stack: 
     let level = here(&*host)?;
     let target = [pos[0] + face[0], pos[1] + face[1], pos[2] + face[2]];
     let existing = level.block_state(&*host, target)?;
-    let replaceable = host.block_in_tag(existing.block(), "minecraft:replaceable").unwrap_or(false) || existing.block().id(&*host).is_some_and(|b| b.ends_with(":air"));
+    let replaceable = crate::compat::block_tag(host.tags(), existing.block(), "minecraft:replaceable").unwrap_or(false) || existing.block().id(&*host).is_some_and(|b| b.ends_with(":air"));
     if !replaceable {
         return None;
     }

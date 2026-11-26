@@ -545,7 +545,7 @@ pub(crate) fn submit(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'
     let (pos, block) = (event.pos, event.block);
     let formed = formed_state(host, event.state);
     let facing = facing_of(host, event.state);
-    let nbt = &event.entity.nbt;
+    let nbt = &event.entity.nbt();
     let draw = &mut *event.draw;
     if is_io(block) {
         if !formed {
@@ -638,7 +638,7 @@ pub(crate) fn submit(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'
 }
 
 /// `block_entity_render_bounding_box`: a formed controller draws over its whole inside.
-pub(crate) fn render_bounds(pos: Pos, entity: &ModBlockEntity, bounds: &mut [f32; 6]) {
+pub(crate) fn render_bounds(pos: Pos, nbt: &Compound, bounds: &mut [f32; 6]) {
     let mut lo = [-1.0f32, -1.0, -1.0];
     let mut hi = [2.0f32, 2.0, 2.0];
     let mut widen = |p: Pos| {
@@ -647,11 +647,11 @@ pub(crate) fn render_bounds(pos: Pos, entity: &ModBlockEntity, bounds: &mut [f32
             hi[i] = hi[i].max((p[i] - pos[i]) as f32 + 2.0);
         }
     };
-    if let Some(s) = read_shape(&entity.nbt) {
+    if let Some(s) = read_shape(nbt) {
         widen(s.min);
         widen(s.max);
     }
-    if let Some(e) = get_pos(&entity.nbt, "hz_error") {
+    if let Some(e) = get_pos(nbt, "hz_error") {
         widen(e);
     }
     *bounds = [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]];

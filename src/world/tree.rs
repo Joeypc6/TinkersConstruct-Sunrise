@@ -77,7 +77,7 @@ impl World for ServerWorld<'_> {
         self.level.block_state(&*self.host, p)
     }
     fn in_tag(&mut self, state: BlockState, tag: &str) -> bool {
-        self.host.block_in_tag(state.block(), tag).unwrap_or(false)
+        crate::compat::block_tag(self.host.tags(), state.block(), tag).unwrap_or(false)
     }
     fn is_air(&mut self, state: BlockState) -> bool {
         state.block().id(&*self.host).is_some_and(|b| b.ends_with(":air"))
@@ -98,7 +98,7 @@ impl World for WriteWorld<'_> {
         self.0.block_state(p)
     }
     fn in_tag(&mut self, state: BlockState, tag: &str) -> bool {
-        self.0.block_in_tag(state.block(), tag).unwrap_or(false)
+        crate::compat::block_tag(self.0.tags(), state.block(), tag).unwrap_or(false)
     }
     fn is_air(&mut self, state: BlockState) -> bool {
         self.0.state_block(state).is_some_and(|n| n.ends_with(":air"))

@@ -77,8 +77,29 @@ pub(crate) struct Pending {
     written: String,
     /// The list as last written, by chunk and start (its `Arc`): the text is built again only when this differs.
     written_ids: Vec<([i32; 2], usize)>,
-    templates: HashMap<Arc<Start>, Arc<StructureTemplateSnapshot>>,
+    templates: HashMap<Arc<Start>, Arc<Template>>,
     trees: HashMap<Arc<Start>, u32>,
+}
+/// A placed template's blocks, owned (the game lends them one by one through `visit_structure_template`).
+struct Template {
+    blocks: Vec<TemplateBlock>,
+}
+struct TemplateBlock {
+    pos: [i32; 3],
+    state: BlockState,
+    nbt: Option<Compound>,
+}
+
+/// StructureTemplate.placeInWorld's block list for `template` at `at`, rotated and mirrored.
+fn read_template(host: &mut dyn ServerHost, level: LevelRef, template: &str, at: [i32; 3], rotation: StructureRotation, mirror: StructureMirror) -> Option<Template> {
+    let mut blocks = Vec::new();
+    level
+        .visit_structure_template(host, template, at, rotation, mirror, &mut |b: StructureTemplateBlockView<'_>| {
+            blocks.push(TemplateBlock { pos: b.pos, state: b.state, nbt: b.nbt.cloned() });
+            std::ops::ControlFlow::Continue(())
+        })
+        .ok()?;
+    Some(Template { blocks })
 }
 static PENDING: LazyLock<Mutex<Pending>> = LazyLock::new(Default::default);
 pub(crate) fn pending_len() -> usize {
@@ -213,7 +234,7 @@ impl StructureType for Island {
     fn load_piece(&self, _metadata: &dyn BlockMetadata, tag: &Compound) -> Result<Arc<dyn StructurePiece>, StructureError> {
         let pos = match tag.get(&js("Pos")) {
             Some(Tag::IntArray(v)) if v.len() == 3 => [v[0], v[1], v[2]],
-            _ => return Err(StructureError("island piece: no saved position".into())),
+            _ => return Err(StructureError::new(std::io::Error::other("island piece: no saved position"))),
         };
         let grasses = text(tag.get(&js("Grasses")))
             .split(',')
@@ -407,7 +428,7 @@ pub(crate) fn level_tick(host: &mut dyn ServerHost, level: LevelRef) {
         let template = match known {
             Some(t) => t,
             None => {
-                let Some(t) = host.structure_template(&start.template, start.pos, rotation_of(start.rotation), mirror_of(start.mirror)) else {
+                let Some(t) = read_template(host, level, &start.template, start.pos, rotation_of(start.rotation), mirror_of(start.mirror)) else {
                     tlog(&format!("island: no template {}", start.template));
                     continue;
                 };
@@ -445,7 +466,7 @@ pub(crate) fn set(host: &mut dyn ServerHost, level: LevelRef, p: [i32; 3], state
 }
 
 /// TemplateStructurePiece.postProcess clipped to the chunk, then the chunk's data markers.
-fn place(host: &mut dyn ServerHost, level: LevelRef, chunk: [i32; 2], start: &Arc<Start>, template: &StructureTemplateSnapshot) {
+fn place(host: &mut dyn ServerHost, level: LevelRef, chunk: [i32; 2], start: &Arc<Start>, template: &Template) {
     let inside = |p: [i32; 3]| p[0] >> 4 == chunk[0] && p[2] >> 4 == chunk[1];
     let mut markers = Vec::new();
     let structure_block = host.block_state_id("minecraft:structure_block").map(|s| s.block());
@@ -497,7 +518,7 @@ fn place(host: &mut dyn ServerHost, level: LevelRef, chunk: [i32; 2], start: &Ar
                         // BushBlock.canSurvive: on dirt or grass (Tinkers' slimy soil included).
                         let below = level.block_state(&*host, [pos[0], pos[1] - 1, pos[2]]);
                         let ok = below.is_some_and(|b| {
-                            host.block_in_tag(b.block(), "minecraft:dirt").unwrap_or(false) || host.block_in_tag(b.block(), "tconstruct:slimy_soil").unwrap_or(false)
+                            crate::compat::block_tag(host.tags(), b.block(), "minecraft:dirt").unwrap_or(false) || crate::compat::block_tag(host.tags(), b.block(), "tconstruct:slimy_soil").unwrap_or(false)
                         });
                         if ok {
                             let id = if id == "minecraft:grass" { "minecraft:short_grass" } else { id.as_str() };
@@ -518,7 +539,7 @@ fn place_vine(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], random:
     for (side, d) in sides {
         let n = level.block_state(&*host, [pos[0] + d[0], pos[1] + d[1], pos[2] + d[2]]);
         let id = name(&*host, n);
-        if n.is_some() && !id.ends_with("air") && !host.block_in_tag(n.unwrap().block(), "minecraft:replaceable").unwrap_or(true) {
+        if n.is_some() && !id.ends_with("air") && !crate::compat::block_tag(host.tags(), n.unwrap().block(), "minecraft:replaceable").unwrap_or(true) {
             on.push(side);
         }
     }

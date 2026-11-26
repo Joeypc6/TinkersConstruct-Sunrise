@@ -233,8 +233,8 @@ struct Recorded;
 
 impl GlobalLootModifier for Recorded {
     // The drop hooks apply the rule (see the module's comment).
-    fn apply(&self, _context: &mut dyn LootModifierContext, generated: Vec<LootStack>) -> Result<Vec<LootStack>, LootModifierError> {
-        Ok(generated)
+    fn apply(&self, _context: &mut dyn LootModifierContext, _generated: &mut LootList<'_>) -> Result<(), LootModifierError> {
+        Ok(())
     }
 }
 
@@ -398,7 +398,7 @@ fn preferred_item(host: &dyn Host, tag_id: &str) -> Option<String> {
     let id = Identifier::parse(tag_id).ok()?;
     let tags = host.tags();
     let key = tags.key(&id)?;
-    let TagMembers::Members(members) = tags.items(key) else { return None };
+    let TagMembers::Members(members) = tags.items(key.typed::<ItemKey>()) else { return None };
     let mut items: Vec<String> = members.into_iter().map(|k| key_id(k).to_owned()).collect();
     let rank = |i: &str| match i.split(':').next() {
         Some("minecraft") => 0,
@@ -412,7 +412,7 @@ fn preferred_item(host: &dyn Host, tag_id: &str) -> Option<String> {
 fn tag_items(host: &dyn Host, tag_id: &str) -> Vec<String> {
     let Ok(id) = Identifier::parse(tag_id) else { return Vec::new() };
     let tags = host.tags();
-    match tags.key(&id).map(|k| tags.items(k)) {
+    match tags.key(&id).map(|k| tags.items(k.typed::<ItemKey>())) {
         Some(TagMembers::Members(v)) => v.into_iter().map(|k| key_id(k).to_owned()).collect(),
         _ => Vec::new(),
     }
@@ -422,7 +422,7 @@ fn item_in_tag(host: &dyn Host, item: &str, tag_id: &str) -> bool {
     let (Ok(tag), Ok(item)) = (Identifier::parse(tag_id), Identifier::parse(item)) else { return false };
     let tags = host.tags();
     match (tags.key(&tag), host.item_key(&item)) {
-        (Some(t), Some(i)) => tags.is_in_tag(i, t).unwrap_or(false),
+        (Some(t), Some(i)) => tags.is_in_tag(i, t.typed::<ItemKey>()).unwrap_or(false),
         _ => false,
     }
 }
@@ -437,7 +437,7 @@ pub(crate) fn block_drops(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>
     let facts = FACTS.lock().unwrap_or_else(|e| e.into_inner());
     let Some(facts) = facts.as_ref() else { return };
     let key = event.state.block();
-    let in_block_tag = |t: &str| level.block_in_tag(key, t).unwrap_or(false);
+    let in_block_tag = |t: &str| crate::compat::block_tag(level.tags(), key, t).unwrap_or(false);
     let no_entity = |_: &str| false;
     let preferred = |t: &str| facts.preferred.get(t).cloned().flatten();
     let tool = event.tool.as_ref().and_then(|t| t.project());

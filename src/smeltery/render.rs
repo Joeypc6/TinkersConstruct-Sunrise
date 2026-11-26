@@ -89,7 +89,7 @@ pub(crate) fn submit(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'
     let block = event.block;
     let pos = event.pos;
     let Some(capacity) = tank_capacity(block) else { return };
-    let (fluid, amount) = tank_of(&event.entity.nbt);
+    let (fluid, amount) = tank_of(&event.entity.nbt());
     let draw = &mut *event.draw;
     // FluidTankAnimated: a change eases in (RenderUtils.getFluidAmount); the offset is the client's own.
     let partial = draw.partial();
@@ -188,7 +188,7 @@ pub(crate) fn particles(host: &mut dyn ClientHost) {
         let (x, z) = (f64::from(p[0]) + 0.5, f64::from(p[2]) + 0.5);
         let y = f64::from(p[1]) + next(&mut seed) * height;
         let side = next(&mut seed) * 0.6 - 0.3;
-        let (px, pz) = match facing.as_str() {
+        let (px, pz) = match facing {
             "west" => (x - 0.52, z + side),
             "east" => (x + 0.52, z + side),
             "south" => (x + side, z + 0.52),

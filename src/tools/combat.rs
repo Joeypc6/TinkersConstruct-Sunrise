@@ -307,7 +307,7 @@ pub(crate) fn knockback(event: &mut LivingKnockbackEvent<'_>) {
         k
     });
     if let Some((k, _)) = k.filter(|(k, _)| *k != 1.0) {
-        event.strength = f64::from((f64::from(event.strength as f32) * k) as f32);
+        event.strength = (f64::from(event.strength) * k) as f32;
     }
 }
 

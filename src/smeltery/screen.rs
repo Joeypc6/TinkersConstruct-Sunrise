@@ -145,23 +145,19 @@ pub(crate) fn fluid_tank(draw: &mut dyn DrawContext, o: [f32; 2], fluid: &str, a
         let mut x = 0;
         while x < r[2] {
             let w = (r[2] - x).min(16);
-            draws.push(GuiDraw::Blit {
-                texture: tex.clone().into(),
-                blend: Blend::Textured,
-                x: x0 + x,
-                y: bottom - y - piece,
-                w,
-                h: piece,
-                uv: [0.0, (16 - piece) as f32],
-                src: [w, piece],
-                tex: [16, tex_h],
-                color,
-            });
+            // (destination [x, y, w, h], source uv and size), each a 16-pixel tile of the still sprite.
+            draws.push(([(x0 + x) as f32, (bottom - y - piece) as f32, w as f32, piece as f32], [0.0, (16 - piece) as f32], [w, piece]));
             x += 16;
         }
         y += piece;
     }
-    if draw.gui_paint(&draws).is_err() {
+    let painted = draw.draw_gui(&mut |canvas| {
+        for (dst, uv, src) in &draws {
+            canvas.blit(&tex, *dst, GuiBlitRegion { uv: *uv, src: *src, tex: [16, tex_h] }, color, Blend::Textured)?;
+        }
+        Ok(())
+    });
+    if painted.is_err() {
         draw.fill([x0 as f32, (bottom - h) as f32, r[2] as f32, h as f32], color);
     }
 }

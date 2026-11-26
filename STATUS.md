@@ -1,0 +1,55 @@
+# Tinkers' Construct for Sunrise: status
+
+Updated 2026-11-26 by the Tinkers session.
+
+## State
+
+- **Published:** 3.12.3 (Early Access), pinned to Sunrise Dev 2026-11-24 (f8aa80e). The registry says it doesn't fit
+  the current Dev build.
+- **Working copy:** re-pinned to Sunrise Dev 2026-11-26 (ba1f24e). It builds. `cargo sunrise-mod check` is clean,
+  clippy shows warnings only, and the 15 lib tests pass. It is packed and committed locally, not pushed or released.
+  The version is still 3.12.3; bump it to 3.12.4 at release.
+- **Test candidate:** `Z:\AE2Converter-build\shared-test-mods\tconstruct-3.12.3-ba1f24e.smod` (sha256 3dfc2e39…),
+  for the shared ba1f24e game. Its steps are under "Tinkers' Construct" in `shared-test-mods\TESTS.md`.
+
+## Changes since 3.12.3
+
+- **Re-pin to ba1f24e.** The first check had 147 compile errors from the API changes. `src/compat.rs` keeps the old
+  call shapes on the new API:
+  - `set_prop` (`LevelRef::set_block_property`)
+  - `be_sync` (`BlockEntityRef::sync`)
+  - `summon` (`LevelRef::summon`)
+  - `block_tag` / `fluid_tag` (typed tag keys)
+  - `effects` / `passengers` / `attribute_modifiers` (visitors)
+  - `client_ticker` (`ticker_when` in place of the removed ticks hooks)
+  - `push_lines` (tooltip `HookList`)
+
+  Other API changes:
+  - The block and item use hooks take `HostSide` and stay server-only.
+  - `critical_hit` runs on both sides, as in Java.
+  - `inventory_tick` reads its stack through `event.place`.
+  - Command suggestions use `SuggestionRequest`; feedback is sent as `sendSuccess(.., true)`.
+  - The loot modifier takes `LootList`.
+  - Island templates are read through `visit_structure_template`.
+  - The fluid tank GUI draws through `draw_gui`.
+  - `destroy_block` names the player as breaker.
+  - The config resource is read through `open_resource`.
+- **Piggyback pack:** the first mob is seated on the player with `EntityRef::ride_player` (sunrise#4456).
+  `start_riding` refuses a player vehicle, so before this no mob could ride. The second and third mobs still stack
+  with `start_riding`.
+- **Bucketing:** Java's `getPlayerPOVHitResult(.., Fluid.SOURCE_ONLY)` is now one `clip` with
+  `ClipFluid::SourceOnly` (sunrise#4630, in ba1f24e). It replaces the 0.1-block march.
+- **Clippy:** fixed a constant `n.min(1).max(1)` (lint error) in `containers.rs`.
+
+## Not done / next
+
+1. Run the stages in the shared ba1f24e game (`bash Z:\AE2Converter-build\tcon-shared-stages.sh`). Then check by
+   hand: the piggyback pack, double jump (needs real keys), bucketing, and the smeltery and casting looks.
+2. Fix what the run finds. The user didn't remember specific Tinkers bugs from 2026-11-26.
+3. README and CHANGELOG for the new pin, version 3.12.4. Then ask the coordinator to release (UPLOAD REQUEST);
+   don't release from this session.
+4. Paused, not to restart unasked: effects (Experienced / Ricochet) and the "fancy" rendering.
+5. Open API gaps (`Z:\AE2 Converter\MISSING-APIS.md`):
+   - #5174 slime templates
+   - #5175 block-entity item tint
+   - #1189, #1190, #5433 mod fluid behaviour and fog

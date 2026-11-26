@@ -105,7 +105,7 @@ pub(crate) fn slot_rules(event: &mut MenuSlotRulesEvent<'_>) {
 pub(crate) fn structure_neighbour(level: &dyn LevelHost, block: &str, neighbour: BlockState) -> bool {
     let (tag, list): (&str, &[&str]) =
         if block == MELTER { ("tconstruct:fuel_tanks", &super::FUEL_TANKS) } else { ("tconstruct:heater_controllers", &super::HEATER_CONTROLLERS) };
-    match level.block_in_tag(neighbour.block(), tag) {
+    match crate::compat::block_tag(level.tags(), neighbour.block(), tag) {
         Some(v) => v,
         None => level.state_block(neighbour).is_some_and(|n| list.contains(&n)),
     }
@@ -562,11 +562,11 @@ fn melter_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fie
                 let has_fuel = s.fuel > 0;
                 let lit = if has_fuel { "true" } else { "false" };
                 if level.block_property(&*host, pos, "active").is_some_and(|v| v != lit) {
-                    host.set_block_property_with(pos, "active", lit, 3);
+                    crate::compat::set_prop(host, pos, "active", lit, 3);
                     // The heater below shows it too (a fuel tank has no `active`).
                     let b = below(pos);
                     if level.block_property(&*host, b, "active").is_some_and(|v| v != lit) {
-                        host.set_block_property_with(b, "active", lit, 3);
+                        crate::compat::set_prop(host, b, "active", lit, 3);
                     }
                 }
                 if has_fuel {
@@ -630,14 +630,14 @@ pub(crate) fn sync(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, block: 
     }
     if gs(&e.nbt, "hz_vis").as_deref() != Some(vis.as_str()) {
         ss(&mut e.nbt, "hz_vis", &vis);
-        host.block_entity_sync(pos);
+        crate::compat::be_sync(host, pos);
     }
     // SearedTankBlock.LIGHT: a tank's and a lantern's light is its fluid's (TankBlockEntity.onTankContentsChanged).
     if block != MELTER {
         let light = tank.0.as_deref().map_or(0, |f| fluid_light(&*host, f));
         let want = light.to_string();
         if level.block_property(&*host, pos, "light").is_some_and(|v| v != want) {
-            host.set_block_property_with(pos, "light", &want, 3);
+            crate::compat::set_prop(host, pos, "light", &want, 3);
         }
     }
     let strength = signal(tank.1, capacity);

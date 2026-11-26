@@ -11,6 +11,7 @@
 //! - `tools`: materials, parts and the stations (3A), the modular tools (3B).
 
 mod commands;
+mod compat;
 mod commands_menu;
 mod fluids;
 pub(crate) mod gadgets;
@@ -220,7 +221,9 @@ impl Hooks for Mod {
 
     fn item_attribute_modifier(&self, event: &mut ItemAttributeModifierEvent<'_>) {
         let _t = perf::t(perf::ATTRIBUTES);
-        tools::tool::attributes(event.stack, event.modifiers);
+        if let Some(stack) = event.stack.project() {
+            tools::tool::attributes(&stack, event.modifiers);
+        }
     }
 
     fn add_server_reload_listeners(&self, _context: &dyn ReloadContext, event: &mut AddServerReloadListenersEvent<'_>) {
@@ -239,10 +242,12 @@ impl Hooks for Mod {
         tools::station::container_opened(event.dimension, event.player, event.pos, true);
     }
 
-    fn player_container_close(&self, _host: &mut dyn ServerHost, event: &mut PlayerContainerCloseEvent<'_>) {
+    fn player_container_close(&self, host: &mut dyn ServerHost, event: &mut PlayerContainerCloseEvent<'_>) {
         let _t = perf::t(perf::OTHER);
-        smeltery::player_container_close(event);
-        tools::station::container_opened(event.dimension, event.player, event.pos, false);
+        // The close event no longer names the level: the host's level in place is the player's (as AE2 reads it).
+        let dimension = host.dimension();
+        smeltery::player_container_close(dimension, event);
+        tools::station::container_opened(dimension, event.player.uuid(), event.pos, false);
     }
 
     fn block_drops(&self, level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
@@ -320,12 +325,6 @@ impl Hooks for Mod {
         }
     }
 
-    fn hears_projectile_impacts(&self, _host: &dyn Host, event: &mut HearsProjectileImpactsEvent) {
-        let _t = perf::t(perf::LIVING);
-        // Combat notes each hit's knockback; the launchers' and thrown tools' hits are tracked in `ranged`.
-        event.hears = true;
-    }
-
     fn projectile_impact(&self, host: &mut dyn ServerHost, event: &mut ProjectileImpactEvent<'_>) -> Flow {
         let _t = perf::t(perf::LIVING);
         tools::tank::arrow_hit(host, event.projectile, event.entity);
@@ -360,7 +359,8 @@ impl Hooks for Mod {
         tools::action::shear_entity(host, event).then_some(InteractionResult::SuccessServer)
     }
 
-    fn critical_hit(&self, _host: &mut dyn ServerHost, event: &mut CriticalHitEvent<'_>) {
+    /// CriticalHitEvent, on both sides as in Java (the decision reads only the event).
+    fn critical_hit(&self, _side: HostSide<'_>, event: &mut CriticalHitEvent<'_>) {
         let _t = perf::t(perf::LIVING);
         tools::combat::critical_hit(event);
     }

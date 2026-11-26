@@ -36,7 +36,7 @@ pub(crate) fn fluid_res(host: &dyn Host, f: &str, n: u32) -> Option<FluidResourc
 /// The bucket that holds `fluid`: the game's (vanilla's and the world fluids'), else Tinkers' tank-only buckets (the
 /// potion's needs its potion, which a plain bucket can't carry).
 pub(crate) fn bucket_item(host: &dyn Host, fluid: &str) -> Option<ItemKey> {
-    if let Some(k) = host.fluid_bucket(fluid) {
+    if let Some(k) = host.fluid_key(fluid).and_then(|f| f.bucket(&host.block_states())) {
         return Some(k);
     }
     if fluid == "tconstruct:potion" {
@@ -934,7 +934,7 @@ pub(crate) fn interact_with_container(host: &mut dyn ServerHost, click: &BlockCl
         Some(r) => {
             let res = ItemResource::of(&r);
             let n = r.count();
-            let _ = host.transaction(|host, tx| if hand.exchange(host, tx, &res, n.min(1).max(1)) == Ok(1) { Ok(()) } else { Err(()) });
+            let _ = host.transaction(|host, tx| if hand.exchange(host, tx, &res, 1) == Ok(1) { Ok(()) } else { Err(()) });
             if n > 1
                 && let Some(extra) = with_count(&r, n - 1)
             {

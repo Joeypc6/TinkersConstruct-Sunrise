@@ -411,7 +411,7 @@ pub(crate) fn tool_effective(host: &dyn Host, def: &ToolDef, stack: &ItemStack, 
     if !pred.matches(host, block, name) {
         return false;
     }
-    *ignore_tier || ((mining_tier(def, stack) + 1)..TIERS.len()).all(|t| !host.block_in_tag(block, tier_tag(t)).unwrap_or(false))
+    *ignore_tier || ((mining_tier(def, stack) + 1)..TIERS.len()).all(|t| !crate::compat::block_tag(host.tags(), block, tier_tag(t)).unwrap_or(false))
 }
 
 /// ModifiableItem.getDestroySpeed: 0 for several, 1 without data, 0.3 broken, else the mining speed where effective
@@ -504,7 +504,7 @@ fn shear_drops(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>, stack: &I
         return;
     }
     let Some(name) = level.state_block(event.state).map(str::to_owned) else { return };
-    let leaves = level.block_in_tag(event.state.block(), "minecraft:leaves").unwrap_or(false);
+    let leaves = crate::compat::block_tag(level.tags(), event.state.block(), "minecraft:leaves").unwrap_or(false);
     if !leaves && !SHEARS_ONLY.contains(&name.as_str()) {
         return;
     }
@@ -531,7 +531,7 @@ pub(crate) fn block_drops(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>
     let Some(def) = tools.defs.get(sid(stack)) else { return };
     let key = event.state.block();
     let Some(name) = level.state_block(event.state).map(str::to_owned) else { return };
-    let in_tag = |t: &str| level.block_in_tag(key, t).unwrap_or(false);
+    let in_tag = |t: &str| crate::compat::block_tag(level.tags(), key, t).unwrap_or(false);
     let Some((pred, ignore_tier)) = &def.effective else { return };
     if !pred.test(&in_tag, &name) {
         return;

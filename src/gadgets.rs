@@ -136,8 +136,8 @@ impl View<'_> {
         let Some(s) = self.state(p) else { return false };
         let name = self.name(p);
         if matches!(name.as_str(), "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air" | "minecraft:water" | "minecraft:lava")
-            || self.level.block_in_tag(s.block(), "minecraft:replaceable").unwrap_or(false)
-            || self.level.state_fluid_state(s).is_some_and(|f| !f.is_empty()) && self.level.state_block(s).is_some_and(|n| !n.contains("glass"))
+            || crate::compat::block_tag(self.level.tags(), s.block(), "minecraft:replaceable").unwrap_or(false)
+            || s.fluid_state(&self.level.block_states()).is_some_and(|f| !f.is_empty()) && self.level.state_block(s).is_some_and(|n| !n.contains("glass"))
         {
             return false;
         }
@@ -182,7 +182,7 @@ impl View<'_> {
     /// PlatformBlock.connected.
     fn platform_connected(&self, d: usize, p: Pos) -> bool {
         let Some(s) = self.state(p) else { return false };
-        if !self.level.block_in_tag(s.block(), "tconstruct:platform_connections").unwrap_or(false) {
+        if !crate::compat::block_tag(self.level.tags(), s.block(), "tconstruct:platform_connections").unwrap_or(false) {
             return false;
         }
         if let Some(v) = self.prop(p, DIR_NAMES[opposite(d)]) {
@@ -370,11 +370,15 @@ impl BlockPart for Gadget {
         }
     }
 
-    fn use_without_item(&self, host: &mut dyn ServerHost, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
+    fn use_without_item(&self, side: HostSide<'_>, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
+        // Server-only, as before the hook fired on both sides.
+        let HostSide::Server(host) = side else { return None };
         cake_click(host, event.click, event.state)
     }
 
-    fn use_item_on(&self, host: &mut dyn ServerHost, event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
+    fn use_item_on(&self, side: HostSide<'_>, event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
+        // Server-only, as before the hook fired on both sides.
+        let HostSide::Server(host) = side else { return None };
         if let Some(r) = platform_click(host, event.click, event.state) {
             return Some(r);
         }
@@ -829,7 +833,7 @@ pub(crate) fn player_tick(host: &mut dyn ServerHost) {
     // Antigravity: the gravity reversed while it lasts.
     let anti = effect(&*host, ANTIGRAVITY_ID).is_some();
     if let Ok(id) = Identifier::parse(ANTIGRAVITY_ID) {
-        let has = living.attribute_modifiers(&*host, "minecraft:gravity").is_some_and(|m| m.iter().any(|x| x.id == id));
+        let has = crate::compat::attribute_modifiers(living, &*host, "minecraft:gravity").is_some_and(|m| m.iter().any(|x| x.id == id));
         if anti && !has {
             let m = AttributeModifier::new(id, -2.0, AttributeOperation::AddMultipliedTotal);
             let _ = living.add_attribute_modifier(host, "minecraft:gravity", m, ModifierLifetime::Transient);
@@ -858,7 +862,7 @@ pub(crate) fn player_tick(host: &mut dyn ServerHost) {
     let pack = chest.as_ref().filter(|s| sid(s) == BACKPACK).map(|s| s.count()).unwrap_or(0);
     let mut riders = Vec::new();
     let mut top = entity;
-    while let Some(next) = top.passengers(&*host).and_then(|v| v.first().copied()) {
+    while let Some(next) = crate::compat::passengers(top, &*host).and_then(|v| v.first().copied()) {
         riders.push(next);
         top = next;
         if riders.len() > 8 {
@@ -878,7 +882,7 @@ pub(crate) fn player_tick(host: &mut dyn ServerHost) {
     }
     let carry = effect(&*host, CARRY_ID).map(|e| e.amplifier + 1).unwrap_or(0);
     if let Ok(id) = Identifier::parse(CARRY_ID) {
-        let current = living.attribute_modifiers(&*host, "minecraft:movement_speed").and_then(|m| m.into_iter().find(|x| x.id == id));
+        let current = crate::compat::attribute_modifiers(living, &*host, "minecraft:movement_speed").and_then(|m| m.into_iter().find(|x| x.id == id));
         let want = -0.05 * f64::from(carry);
         if carry > 0 && current.as_ref().is_none_or(|c| (c.amount - want).abs() > 1e-9) {
             let _ = living.remove_attribute_modifier(host, "minecraft:movement_speed", &id);
@@ -959,7 +963,7 @@ fn piggyback(host: &mut dyn ServerHost, event: &mut ItemInteractMobEvent<'_>) ->
         }
         let mut top = player;
         let mut count = 0;
-        while let Some(next) = top.passengers(&*host).and_then(|v| v.first().copied()) {
+        while let Some(next) = crate::compat::passengers(top, &*host).and_then(|v| v.first().copied()) {
             top = next;
             count += 1;
             if count >= 3 {
@@ -969,7 +973,15 @@ fn piggyback(host: &mut dyn ServerHost, event: &mut ItemInteractMobEvent<'_>) ->
                 return Some(false);
             }
         }
-        if top.is_vehicle(&*host).unwrap_or(false) || count >= 3 || target.start_riding(host, top, true).is_err() {
+        // Entity.startRiding(top, true): the first rider sits on the player itself, which only ride_player allows.
+        let full = top.is_vehicle(&*host).unwrap_or(false) || count >= 3;
+        let seated = !full
+            && if top.id() == player.id() {
+                target.ride_player(host, player, true).is_ok()
+            } else {
+                target.start_riding(host, top, true).is_ok()
+            };
+        if !seated {
             tlog(&format!("piggyback: {} could not ride", event.kind));
             return Some(false);
         }
@@ -1035,7 +1047,7 @@ pub(crate) fn consume_effect(host: &mut dyn ServerHost, event: &ConsumeEffectEve
     tlog(&format!("consume effect {}: {:?}", event.kind, event.data));
     match event.kind {
         "tconstruct:remove_random_effect" => {
-            let list = living.effects(&*host).unwrap_or_default();
+            let list = crate::compat::effects(living, &*host).unwrap_or_default();
             if !list.is_empty() {
                 let i = ((md::rand_f32() * list.len() as f32) as usize).min(list.len() - 1);
                 let ok = living.remove_effect(host, list[i].id);

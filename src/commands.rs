@@ -65,7 +65,7 @@ fn path_text(t: Text) -> Text {
 }
 
 fn say(host: &mut dyn ServerHost, t: Text) {
-    let _ = host.commands().feedback(t);
+    let _ = host.commands().feedback(t, true);
 }
 
 /// A CommandSyntaxException's message: the source's red failure line. Sunrise has no executor failure carrying a
@@ -73,7 +73,7 @@ fn say(host: &mut dyn ServerHost, t: Text) {
 /// command ends with result 0.
 fn fail(host: &mut dyn ServerHost, t: Text) -> Option<i32> {
     let red = styled(t, |s| s.color = Some("red".into()));
-    let _ = host.commands().feedback(red);
+    let _ = host.commands().feedback(red, false);
     Some(0)
 }
 
@@ -402,12 +402,12 @@ fn matches_sub(input: &str, candidate: &str) -> bool {
 
 /// TinkerSuggestionProvider.suggestResource, for a word argument: the `tconstruct` ids by their path (a word can't
 /// hold the `:`).
-fn suggest_paths(ids: impl IntoIterator<Item = String>, prefix: &str) -> Vec<CommandSuggestion> {
-    let prefix = prefix.to_ascii_lowercase();
+fn suggest_paths(req: &SuggestionRequest, ids: impl IntoIterator<Item = String>) -> Vec<Suggestion> {
+    let prefix = req.prefix.to_ascii_lowercase();
     ids.into_iter()
         .filter_map(|id| id.strip_prefix("tconstruct:").map(str::to_owned))
         .filter(|path| matches_sub(&prefix, path))
-        .map(CommandSuggestion::new)
+        .map(|t| req.suggest(t))
         .collect()
 }
 
@@ -420,10 +420,11 @@ impl CommandArgumentType for Arg {
         parse_arg(self.0, input, None).map_err(CommandArgumentError::new)
     }
 
-    fn suggest(&self, _sender: Option<&CommandSender>, prefix: &str) -> Vec<CommandSuggestion> {
+    fn suggest(&self, req: &SuggestionRequest) -> Vec<Suggestion> {
+        let prefix = req.prefix.as_str();
         match self.0 {
-            Kind::Modifier => suggest_paths(modifier_ids(None), prefix),
-            Kind::Material => suggest_paths(material_ids(None), prefix),
+            Kind::Modifier => suggest_paths(req, modifier_ids(None)),
+            Kind::Material => suggest_paths(req, material_ids(None)),
             Kind::MaterialVariant => {
                 // The whole id fits a greedy argument: filterResources as Java's.
                 let input = prefix.to_ascii_lowercase();
@@ -433,18 +434,18 @@ impl CommandArgumentType for Arg {
                         let (ns, path) = id.split_once(':').unwrap_or(("", id.as_str()));
                         if input.contains(':') { matches_sub(&input, id) } else { matches_sub(&input, ns) || (ns == NS && matches_sub(&input, path)) }
                     })
-                    .map(CommandSuggestion::new)
+                    .map(|t| req.suggest(t))
                     .collect()
             }
-            Kind::MaterialStat => suggest_paths(STAT_TYPES.iter().map(|(s, ..)| (*s).to_owned()), prefix),
-            Kind::ToolStat => suggest_paths(tool_stats().map(str::to_owned), prefix),
-            Kind::NumericToolStat => suggest_paths(TOOL_STATS.iter().map(|(s, ..)| (*s).to_owned()), prefix),
+            Kind::MaterialStat => suggest_paths(req, STAT_TYPES.iter().map(|(s, ..)| (*s).to_owned())),
+            Kind::ToolStat => suggest_paths(req, tool_stats().map(str::to_owned)),
+            Kind::NumericToolStat => suggest_paths(req, TOOL_STATS.iter().map(|(s, ..)| (*s).to_owned())),
             Kind::SlotType | Kind::OptionalSlotType => SLOT_TYPES
                 .iter()
                 .copied()
                 .chain((self.0 == Kind::OptionalSlotType).then_some("slotless"))
                 .filter(|s| matches_sub(prefix, s))
-                .map(CommandSuggestion::new)
+                .map(|t| req.suggest(t))
                 .collect(),
         }
     }

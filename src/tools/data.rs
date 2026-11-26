@@ -813,7 +813,7 @@ pub(crate) fn parse_block_pred(v: &Value, key: &str) -> BlockPred {
 
 impl BlockPred {
     pub(crate) fn matches(&self, host: &dyn Host, block: BlockKey, name: &str) -> bool {
-        self.test(&|t| host.block_in_tag(block, t).unwrap_or(false), name)
+        self.test(&|t| crate::compat::block_tag(host.tags(), block, t).unwrap_or(false), name)
     }
 
     /// With the tag test given (a level host's, where no `Host` is).

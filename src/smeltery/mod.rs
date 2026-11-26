@@ -100,7 +100,8 @@ pub(crate) struct Smeltery;
 pub(crate) fn register(r: &mut dyn Registrar) {
     let tanks: Vec<&str> = TANKS.iter().map(|(b, _)| *b).chain(LANTERNS.iter().copied()).collect();
     for (ty, blocks) in [(MELTER_TYPE, vec![MELTER]), (HEATER_TYPE, vec![HEATER]), (TANK_TYPE, tanks)] {
-        let key = r.block_entity_type(ty).blocks(&blocks).build();
+        // Server: the melter, heater and tanks all tick (see Smeltery's tick); client: the melter's and heater's looks.
+        let key = r.block_entity_type(ty).blocks(&blocks).ticker_when(crate::compat::client_ticker(render::client_ticks)).build();
         r.block_entity_part(&key, Smeltery).expect("the smeltery's block entity types are native");
         match ty {
             MELTER_TYPE => r.block_entity_capability_before_game(&ITEMS, &key, melter::melter_items),
@@ -174,8 +175,8 @@ pub(crate) fn player_container_open(event: &mut PlayerContainerOpenEvent<'_>) {
     melter::container_opened(event.dimension, event.player, event.pos, true);
 }
 
-pub(crate) fn player_container_close(event: &mut PlayerContainerCloseEvent<'_>) {
-    melter::container_opened(event.dimension, event.player, event.pos, false);
+pub(crate) fn player_container_close(dimension: &str, event: &mut PlayerContainerCloseEvent<'_>) {
+    melter::container_opened(dimension, event.player.uuid(), event.pos, false);
 }
 
 /// A tank's fluid kept in its item (TankBlockEntity's drop: "Retains liquid when broken").
@@ -301,11 +302,15 @@ impl BlockPart for Smeltery {
         event.output = melter::signal_at(&key);
     }
 
-    fn use_item_on(&self, host: &mut dyn ServerHost, event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
+    fn use_item_on(&self, side: HostSide<'_>, event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
+        // Server-only, as before the hook fired on both sides.
+        let HostSide::Server(host) = side else { return None };
         melter::use_block(host, event.click, true)
     }
 
-    fn use_without_item(&self, host: &mut dyn ServerHost, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
+    fn use_without_item(&self, side: HostSide<'_>, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
+        // Server-only, as before the hook fired on both sides.
+        let HostSide::Server(host) = side else { return None };
         melter::use_block(host, event.click, false)
     }
 }
@@ -320,12 +325,6 @@ impl BlockEntityPart for Smeltery {
         Some(Compound::new())
     }
 
-    fn block_entity_ticks(&self, _host: &dyn Host, event: &mut BlockEntityTicksEvent<'_>) {
-        // The melter ticks (MelterBlock's server ticker); the tanks too, for what Java does on each fluid change (their
-        // clients and comparators); the heater only so its container gets its slot (the game sizes a mod block
-        // entity's item list nowhere else).
-        event.ticks = true;
-    }
 
     fn block_entity_tick(&self, event: &mut BlockEntityTickEvent<'_>) {
         let _t = crate::perf::t(crate::perf::BE_MELTER);
@@ -333,7 +332,7 @@ impl BlockEntityPart for Smeltery {
     }
 
     fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
-        Some(melter::update_tag(&event.entity.nbt))
+        Some(melter::update_tag(&event.entity.nbt()))
     }
 
     fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
@@ -341,11 +340,6 @@ impl BlockEntityPart for Smeltery {
     }
 
     /// The melter's and heater's flames and smoke run on the client, for every loaded copy (`render::particles`).
-    fn block_entity_client_ticks(&self, _host: &dyn ClientHost, event: &mut BlockEntityClientTicksEvent<'_>) {
-        if render::client_ticks(event.block) {
-            event.ticks = true;
-        }
-    }
 
     fn block_entity_client_tick(&self, event: &mut BlockEntityClientTickEvent<'_>) {
         let Some(pos) = event.subject.with_view(|v| v.position()) else { return };
@@ -368,8 +362,8 @@ impl BlockEntityPart for Smeltery {
 
 #[mod_api::sunrise_part]
 impl ItemPart for Smeltery {
-    fn tooltip(&self, host: &dyn ClientHost, event: &mut TooltipEvent<'_>) {
-        containers::tooltip(host, event.stack, event.lines);
+    fn tooltip(&self, host: &dyn ClientHost, event: &mut TooltipEvent<'_, '_>) {
+        crate::compat::push_lines(event.lines, |l| containers::tooltip(host, event.stack, l));
     }
 }
 
