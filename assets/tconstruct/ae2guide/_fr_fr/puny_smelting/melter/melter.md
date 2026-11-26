@@ -1,3 +1,9 @@
+---
+item_ids:
+- tconstruct:seared_melter
+- tconstruct:seared_heater
+---
+
 # Le Fourneau de Fusion
 
 <GameScene zoom="3" interactive={true}>

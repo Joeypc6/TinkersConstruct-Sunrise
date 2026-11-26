@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:fake_storage_block
+---
+
 # 収納用のチェスト
 
 <GameScene zoom="3" interactive={true}>

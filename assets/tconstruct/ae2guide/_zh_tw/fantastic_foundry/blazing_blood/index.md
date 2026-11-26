@@ -1,3 +1,12 @@
+---
+item_ids:
+- tconstruct:blazing_blood_bucket
+- tconstruct:blazewood
+- tconstruct:blazewood_fence
+- tconstruct:blazewood_slab
+- tconstruct:blazewood_stairs
+---
+
 # 烈焰血
 
 滿腔熱「血」的烈焰使者。

@@ -1,3 +1,8 @@
+---
+item_ids:
+- minecraft:creeper_head
+---
+
 # エンティティ溶融
 
 - [エンティティ溶融](entitymelting.md)

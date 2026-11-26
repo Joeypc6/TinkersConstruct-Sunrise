@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_alloyer
+---
+
 # Alloyer
 
 <GameScene zoom="3" interactive={true}>

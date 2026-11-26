@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:fantastic_foundry
+---
+
 # Fundições Fantásticas
 
 - [Introdução](intro/index.md)

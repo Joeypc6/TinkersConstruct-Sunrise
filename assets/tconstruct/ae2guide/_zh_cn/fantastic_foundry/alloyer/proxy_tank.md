@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_proxy_tank
+---
+
 # 工匠储罐
 
 <GameScene zoom="3" interactive={true}>

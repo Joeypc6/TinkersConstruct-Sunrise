@@ -1,3 +1,8 @@
+---
+item_ids:
+- minecraft:paper
+---
+
 # はじめに
 
 - [前書き](foreward.md)

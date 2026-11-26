@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:tinkers_gadgetry
+---
+
 # Onarıcının Ivır Zıvırlığı
 
 - [Introduction](intro/index.md)

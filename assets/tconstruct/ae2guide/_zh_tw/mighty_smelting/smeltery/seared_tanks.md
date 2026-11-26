@@ -1,3 +1,10 @@
+---
+item_ids:
+- tconstruct:seared_fuel_tank
+- tconstruct:seared_ingot_tank
+- tconstruct:seared_lantern
+---
+
 # 焦黑儲罐
 
 <GameScene zoom="3" interactive={true}>

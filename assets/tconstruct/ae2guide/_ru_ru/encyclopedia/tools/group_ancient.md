@@ -1,3 +1,12 @@
+---
+item_ids:
+- tconstruct:battlesign
+- tconstruct:melting_pan
+- tconstruct:minotaur_axe
+- tconstruct:swasher
+- tconstruct:war_pick
+---
+
 # Древние инструменты
 
 Древние инструменты нельзя создать, вместо этого их можно найти в игровом мире в качестве добычи или купить у странствующих торговцев. Их материалы случайны и не могут быть изменены путем замены деталей.

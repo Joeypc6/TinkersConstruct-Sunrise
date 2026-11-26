@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:materials_and_you
+---
+
 # 素材とあなた
 
 - [はじめに](intro/index.md)

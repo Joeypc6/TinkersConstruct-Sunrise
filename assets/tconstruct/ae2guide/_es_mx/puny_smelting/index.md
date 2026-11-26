@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:puny_smelting
+---
+
 # Fundición Insignificante
 
 - [Introducción](intro/index.md)

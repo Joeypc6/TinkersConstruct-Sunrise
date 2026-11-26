@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:smeltery_controller
+---
+
 # Контроллер плавильни
 
 <GameScene zoom="3" interactive={true}>

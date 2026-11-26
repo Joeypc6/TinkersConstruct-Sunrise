@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_duct
+---
+
 # Seared Duct
 
 <GameScene zoom="3" interactive={true}>

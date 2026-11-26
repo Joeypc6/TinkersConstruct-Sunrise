@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_glass
+---
+
 # Kavrulmuş Cam
 
 <GameScene zoom="3" interactive={true}>

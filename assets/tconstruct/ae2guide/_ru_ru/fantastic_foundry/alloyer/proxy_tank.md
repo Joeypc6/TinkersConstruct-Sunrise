@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_proxy_tank
+---
+
 # Литейный резервуар
 
 <GameScene zoom="3" interactive={true}>

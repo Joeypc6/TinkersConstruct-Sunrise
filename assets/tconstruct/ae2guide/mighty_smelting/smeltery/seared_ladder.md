@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_ladder
+---
+
 # Seared Ladder
 
 <GameScene zoom="3" interactive={true}>

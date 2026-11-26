@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:piggy_backpack
+---
+
 # 운반용 돼지 배낭
 
 ![](tconstruct:book/piggybackpack.png)

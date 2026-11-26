@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:mighty_smelting
+---
+
 # Fundições Poderosas
 
 - [Introdução](intro/index.md)

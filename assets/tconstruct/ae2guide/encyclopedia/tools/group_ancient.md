@@ -1,3 +1,12 @@
+---
+item_ids:
+- tconstruct:battlesign
+- tconstruct:melting_pan
+- tconstruct:minotaur_axe
+- tconstruct:swasher
+- tconstruct:war_pick
+---
+
 # Ancient Tools
 
 Ancient tools cannot be crafted, instead they are found in the world in loot or bought from wandering traders. Their materials are random, and cannot be changed through part swapping.

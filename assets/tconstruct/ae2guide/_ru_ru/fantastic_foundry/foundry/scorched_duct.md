@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_duct
+---
+
 # Выжженный туннель
 
 <GameScene zoom="3" interactive={true}>

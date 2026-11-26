@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:modifier_crystal
+---
+
 # 强化调配台
 
 <GameScene zoom="3" interactive={true}>

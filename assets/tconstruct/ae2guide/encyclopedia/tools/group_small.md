@@ -1,3 +1,15 @@
+---
+item_ids:
+- tconstruct:pickaxe
+- tconstruct:dagger
+- tconstruct:flint_and_brick
+- tconstruct:hand_axe
+- tconstruct:kama
+- tconstruct:mattock
+- tconstruct:pickadze
+- tconstruct:sword
+---
+
 # Small Tools
 
 All small tools can be created in either the Tinker Station or the Tinker's Anvil. They require between 2 to 3 parts, granting 2 to 3 traits. Most small tools start with 1 ability slot and 3 upgrade slots as well.

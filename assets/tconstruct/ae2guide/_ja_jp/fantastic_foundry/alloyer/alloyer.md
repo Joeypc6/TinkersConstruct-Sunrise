@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_alloyer
+---
+
 # 合金炉
 
 <GameScene zoom="3" interactive={true}>

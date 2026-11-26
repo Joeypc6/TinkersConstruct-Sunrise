@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:puny_smelting
+---
+
 # Fundições Frágeis
 
 - [Introdução](intro/index.md)

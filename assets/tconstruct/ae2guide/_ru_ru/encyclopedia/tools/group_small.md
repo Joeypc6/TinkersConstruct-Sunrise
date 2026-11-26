@@ -1,3 +1,15 @@
+---
+item_ids:
+- tconstruct:pickaxe
+- tconstruct:dagger
+- tconstruct:flint_and_brick
+- tconstruct:hand_axe
+- tconstruct:kama
+- tconstruct:mattock
+- tconstruct:pickadze
+- tconstruct:sword
+---
+
 # Маленькие инструменты
 
 Все маленькие инструменты можно создать либо на литейной станции, либо на литейной наковальне. Для их создания требуется от 2 до 3 деталей, дающих от 2 до 3 особенностей. Большинство небольших инструментов изначально имеют 1 слот для умений и 3 слота для улучшений.

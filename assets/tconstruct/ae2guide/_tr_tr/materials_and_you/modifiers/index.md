@@ -1,3 +1,8 @@
+---
+item_ids:
+- minecraft:redstone
+---
+
 # Değiştiriciler
 
 Değiştiriciler, büyülemeye benzer biçimde araçlara uygulanan ek iyileştirmelerdir. Aşağıdaki bölümlerde değiştirici türlerinin her birini tanımlar:

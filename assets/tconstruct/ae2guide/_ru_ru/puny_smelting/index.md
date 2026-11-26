@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:puny_smelting
+---
+
 # Литейное дело: Лёгкая металлургия
 
 - [Введение](intro/index.md)

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:necrotic_bone
+---
+
 # Некротическая кость
 
 <ItemImage id="tconstruct:necrotic_bone" scale="2" />

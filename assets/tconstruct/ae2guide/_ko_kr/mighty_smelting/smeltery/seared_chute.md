@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_chute
+---
+
 # 그을린 전송구
 
 <GameScene zoom="3" interactive={true}>

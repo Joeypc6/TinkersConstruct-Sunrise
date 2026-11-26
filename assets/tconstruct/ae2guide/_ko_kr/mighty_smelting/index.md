@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:mighty_smelting
+---
+
 # 강력한 제련
 
 - [소개](intro/index.md)

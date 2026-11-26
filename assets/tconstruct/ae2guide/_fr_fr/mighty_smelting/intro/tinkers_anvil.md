@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:tinkers_anvil
+---
+
 # Enclume du Bricoleur
 
 <GameScene zoom="3" interactive={true}>

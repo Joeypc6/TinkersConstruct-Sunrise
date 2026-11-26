@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:dragon_scale
+---
+
 # 드래곤의 비늘
 
 <ItemImage id="tconstruct:dragon_scale" scale="2" />

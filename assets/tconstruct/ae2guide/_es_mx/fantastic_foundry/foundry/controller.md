@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:foundry_controller
+---
+
 # Controlador de la fundición
 
 <GameScene zoom="3" interactive={true}>

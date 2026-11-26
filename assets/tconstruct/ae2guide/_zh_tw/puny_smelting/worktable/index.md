@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:modifier_crystal
+---
+
 # Modifier Worktable
 
 <GameScene zoom="3" interactive={true}>

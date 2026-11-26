@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_drain
+---
+
 # 焦褐排液孔
 
 <GameScene zoom="3" interactive={true}>

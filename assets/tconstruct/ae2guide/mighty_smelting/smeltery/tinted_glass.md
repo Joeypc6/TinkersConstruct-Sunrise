@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_tinted_glass
+---
+
 # Tinted Seared Glass
 
 <GameScene zoom="3" interactive={true}>

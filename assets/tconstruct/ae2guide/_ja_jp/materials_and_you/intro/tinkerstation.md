@@ -1,3 +1,15 @@
+---
+item_ids:
+- tconstruct:pattern
+- tconstruct:modifier_worktable
+- tconstruct:cast_chest
+- tconstruct:crafting_station
+- tconstruct:part_builder
+- tconstruct:part_chest
+- tconstruct:tinker_station
+- tconstruct:tinkers_chest
+---
+
 # ティンカー台
 
 <GameScene zoom="3" interactive={true}>

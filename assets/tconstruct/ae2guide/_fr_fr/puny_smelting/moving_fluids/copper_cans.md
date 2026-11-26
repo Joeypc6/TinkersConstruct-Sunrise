@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:copper_can
+---
+
 # Bidons en Cuivre
 
 Les bidons en cuivre (et les seaux !) permettent de transférer manuellement des fluides.

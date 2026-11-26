@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:mighty_smelting
+---
+
 # La fonte avancée
 
 - [Introduction](intro/index.md)

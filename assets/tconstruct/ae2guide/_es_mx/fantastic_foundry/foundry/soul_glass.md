@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_soul_glass
+---
+
 # Cristal de almas chamuscado
 
 <GameScene zoom="3" interactive={true}>

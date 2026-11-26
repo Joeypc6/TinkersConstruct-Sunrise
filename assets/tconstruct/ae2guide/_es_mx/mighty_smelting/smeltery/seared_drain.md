@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_drain
+---
+
 # Drenaje quemado
 
 <GameScene zoom="3" interactive={true}>

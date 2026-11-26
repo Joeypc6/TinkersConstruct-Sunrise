@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:fantastic_foundry
+---
+
 # 奇异熔铸术
 
 - [介绍](intro/index.md)

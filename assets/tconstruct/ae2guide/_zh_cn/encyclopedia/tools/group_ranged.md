@@ -1,3 +1,17 @@
+---
+item_ids:
+- tconstruct:arrow
+- tconstruct:crossbow
+- tconstruct:crystalshot
+- tconstruct:fishing_rod
+- tconstruct:flint_shuriken
+- tconstruct:javelin
+- tconstruct:longbow
+- tconstruct:quartz_shuriken
+- tconstruct:shuriken
+- tconstruct:throwing_axe
+---
+
 # 远程武器
 
 远程武器适合从远处打击敌人。

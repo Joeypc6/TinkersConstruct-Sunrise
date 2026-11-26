@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:materials_and_you
+---
+
 # Литейное дело: Материалы и Вы
 
 - [Введение](intro/index.md)

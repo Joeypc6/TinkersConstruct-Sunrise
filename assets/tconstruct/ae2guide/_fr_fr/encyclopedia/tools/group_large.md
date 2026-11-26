@@ -1,3 +1,13 @@
+---
+item_ids:
+- tconstruct:cleaver
+- tconstruct:broad_axe
+- tconstruct:excavator
+- tconstruct:scythe
+- tconstruct:sledge_hammer
+- tconstruct:vein_hammer
+---
+
 # Outils Lourds
 
 Tous les outils lourds nécessitent l'Enclume du Tinker pour être créés et pour échanger des pièces. La plupart requièrent 4 pièces d'outil, et commencent avec seulement 2 emplacements d'amélioration et 1 emplacement de capacité.

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_chute
+---
+
 # Tolva quemada
 
 <GameScene zoom="3" interactive={true}>

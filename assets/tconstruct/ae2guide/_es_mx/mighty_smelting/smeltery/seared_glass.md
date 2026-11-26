@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_glass
+---
+
 # Cristal quemado
 
 <GameScene zoom="3" interactive={true}>

@@ -384,4 +384,47 @@ mod item_id_tests {
         let missing: Vec<&String> = asked.iter().filter(|id| !id.starts_with("minecraft:") && !known.contains(*id)).collect();
         assert!(missing.is_empty(), "registered but not declared: {missing:?}");
     }
+
+    /// The `item_ids:` of every guide page, translations (`_<lang>/`) included (GuideME links an item's name to its
+    /// page, and W opens it).
+    fn guide_items(dir: &std::path::Path, out: &mut Vec<String>) {
+        for e in std::fs::read_dir(dir).expect("the guide folder") {
+            let path = e.expect("an entry").path();
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if path.is_dir() {
+                guide_items(&path, out);
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            if name.ends_with(".md")
+                && let Some(rest) = text.strip_prefix("---\n")
+                && let Some(end) = rest.find("\n---")
+            {
+                out.extend(rest[..end].lines().filter_map(|l| l.strip_prefix("- ")).map(|i| i.trim().to_owned()));
+            }
+        }
+    }
+
+    /// Every item has a guide page, as AE2's do, and every page names only real items.
+    #[test]
+    fn every_item_has_a_guide_page() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut pages = Vec::new();
+        guide_items(&root.join("assets/tconstruct/ae2guide"), &mut pages);
+        let covered: HashSet<&String> = pages.iter().collect();
+        let known = declared();
+        let unknown: Vec<&String> = pages.iter().filter(|i| i.starts_with("tconstruct:") && !known.contains(*i)).collect();
+        assert!(unknown.is_empty(), "guide pages name unknown items: {unknown:?}");
+        // Blocks without an item: `"item": false` (potted plants) and the wall forms of heads and signs.
+        let blocks = root.join("data/tconstruct/sunrise/block");
+        let itemless = |id: &str| {
+            let file = blocks.join(format!("{}.json", id.trim_start_matches("tconstruct:")));
+            std::fs::read_to_string(file).ok().and_then(|t| mod_api::serde_json::from_str::<mod_api::serde_json::Value>(&t).ok()).is_some_and(|b| {
+                b["item"].as_bool() == Some(false) || b["template"].as_str().is_some_and(|t| t.contains("_wall_"))
+            })
+        };
+        let mut missing: Vec<&String> = known.iter().filter(|i| !covered.contains(i) && !itemless(i)).collect();
+        missing.sort();
+        assert!(missing.is_empty(), "items without a guide page: {missing:?}");
+    }
 }

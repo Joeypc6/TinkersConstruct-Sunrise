@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_soul_glass
+---
+
 # Vidro da Alma Chamuscado
 
 <GameScene zoom="3" interactive={true}>

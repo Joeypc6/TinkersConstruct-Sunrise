@@ -1,3 +1,13 @@
+---
+item_ids:
+- tconstruct:cleaver
+- tconstruct:broad_axe
+- tconstruct:excavator
+- tconstruct:scythe
+- tconstruct:sledge_hammer
+- tconstruct:vein_hammer
+---
+
 # 寬型工具
 
 所有寬型工具都需要用到工匠砧進行製作和部件替換。大部分寬型工具需要用到4個部件，並且自帶2個升級槽和1個能力槽。

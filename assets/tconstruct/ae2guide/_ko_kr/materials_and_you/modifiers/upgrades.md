@@ -1,3 +1,23 @@
+---
+item_ids:
+- tconstruct:creative_slot
+- tconstruct:blazing_bone
+- tconstruct:efln_ball
+- tconstruct:emerald_reinforcement
+- tconstruct:glow
+- tconstruct:glow_ball
+- tconstruct:gold_reinforcement
+- tconstruct:iron_reinforcement
+- tconstruct:laces
+- tconstruct:necronium_bone
+- tconstruct:obsidian_reinforcement
+- tconstruct:punji
+- tconstruct:ribcage
+- tconstruct:shell
+- tconstruct:silky_cloth
+- tconstruct:venombone
+---
+
 # 강화
 
 일반적인 수식어로는 강화가 있습니다. 아이템을 적용해서 마법 부여의 효과를 '대신'하는 방식입니다. 에를 들어, 레드스톤은 도구를 빨라지게 합니다.

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_glass
+---
+
 # 타오른 유리
 
 <GameScene zoom="3" interactive={true}>

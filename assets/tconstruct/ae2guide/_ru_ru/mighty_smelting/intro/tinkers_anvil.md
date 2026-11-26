@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:tinkers_anvil
+---
+
 # Литейная наковальня
 
 <GameScene zoom="3" interactive={true}>

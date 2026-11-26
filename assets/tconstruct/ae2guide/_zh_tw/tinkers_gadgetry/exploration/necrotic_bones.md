@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:necrotic_bone
+---
+
 # 壞死之骨
 
 <ItemImage id="tconstruct:necrotic_bone" scale="2" />

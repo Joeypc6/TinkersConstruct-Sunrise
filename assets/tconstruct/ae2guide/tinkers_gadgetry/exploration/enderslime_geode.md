@@ -1,3 +1,14 @@
+---
+item_ids:
+- tconstruct:budding_ender_slime_crystal
+- tconstruct:ender_slime_crystal
+- tconstruct:ender_slime_crystal_block
+- tconstruct:ender_slime_crystal_cluster
+- tconstruct:large_ender_slime_crystal_bud
+- tconstruct:medium_ender_slime_crystal_bud
+- tconstruct:small_ender_slime_crystal_bud
+---
+
 # Enderslime Geodes
 
 <GameScene zoom="3" interactive={true}>

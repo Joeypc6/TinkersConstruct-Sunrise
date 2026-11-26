@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:mighty_smelting
+---
+
 # 応用精錬
 
 - [はじめに](intro/index.md)

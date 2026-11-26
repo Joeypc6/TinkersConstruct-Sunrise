@@ -1,3 +1,9 @@
+---
+item_ids:
+- tconstruct:seared_channel
+- tconstruct:scorched_channel
+---
+
 # Canales
 
 <GameScene zoom="3" interactive={true}>

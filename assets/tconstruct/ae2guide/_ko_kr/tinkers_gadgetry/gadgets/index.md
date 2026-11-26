@@ -1,3 +1,16 @@
+---
+item_ids:
+- tconstruct:bacon
+- tconstruct:cheese_block
+- tconstruct:cheese_ingot
+- tconstruct:jeweled_apple
+- tconstruct:lingering_bottle
+- tconstruct:magma_bottle
+- tconstruct:meat_soup
+- tconstruct:splash_bottle
+- tconstruct:venom_bottle
+---
+
 # 장치
 
 슬라임과 얻을 수 있는 다양한 재료들을 결합하여, 나는 대장장이와 대장장이가 아닌 이, 모두에게 유용한 몇 가지의 유용한 장치들을 개발했어.

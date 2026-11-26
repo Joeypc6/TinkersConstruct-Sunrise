@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_alloyer
+---
+
 # Alaşımlayıcı
 
 <GameScene zoom="3" interactive={true}>

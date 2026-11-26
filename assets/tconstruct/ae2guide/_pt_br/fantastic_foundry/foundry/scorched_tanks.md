@@ -1,3 +1,10 @@
+---
+item_ids:
+- tconstruct:scorched_fuel_tank
+- tconstruct:scorched_ingot_tank
+- tconstruct:scorched_lantern
+---
+
 # Tanques Chamuscados
 
 <GameScene zoom="3" interactive={true}>

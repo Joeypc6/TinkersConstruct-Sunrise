@@ -1,3 +1,8 @@
+---
+item_ids:
+- minecraft:creeper_head
+---
+
 # 생명체 용해
 
 - [생명체 용해](entitymelting.md)

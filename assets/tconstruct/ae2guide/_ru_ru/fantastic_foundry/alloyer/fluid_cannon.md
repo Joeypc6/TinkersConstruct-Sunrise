@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_fluid_cannon
+---
+
 # Жидкостная пушка
 
 <GameScene zoom="3" interactive={true}>

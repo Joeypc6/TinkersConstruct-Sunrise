@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:smeltery_controller
+---
+
 # Controlador da Fundição
 
 <GameScene zoom="3" interactive={true}>

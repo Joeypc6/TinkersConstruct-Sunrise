@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_ladder
+---
+
 # Escada de Mão Carbonizada
 
 <GameScene zoom="3" interactive={true}>

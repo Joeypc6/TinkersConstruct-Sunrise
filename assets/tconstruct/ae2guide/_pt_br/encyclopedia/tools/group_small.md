@@ -1,3 +1,15 @@
+---
+item_ids:
+- tconstruct:pickaxe
+- tconstruct:dagger
+- tconstruct:flint_and_brick
+- tconstruct:hand_axe
+- tconstruct:kama
+- tconstruct:mattock
+- tconstruct:pickadze
+- tconstruct:sword
+---
+
 # Ferramentas Pequenas
 
 Todas as ferramentas pequenas podem ser fabricados tanto na Estação do Tinker quanto na Bigorna do Tinker. Elas requerem entre 2 a 3 peças, garantindo 2 a 3 atributos. A maioria das ferramentas pequenas começa com 1 slot de habilidade e 3 slots de melhoria.

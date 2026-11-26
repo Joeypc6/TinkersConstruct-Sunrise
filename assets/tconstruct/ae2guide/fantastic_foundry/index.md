@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:fantastic_foundry
+---
+
 # Fantastic Foundry
 
 - [Introduction](intro/index.md)

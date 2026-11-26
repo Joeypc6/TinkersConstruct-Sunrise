@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:smeltery_controller
+---
+
 # Kallama Ocağı Denetimcisi
 
 <GameScene zoom="3" interactive={true}>

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_drain
+---
+
 # Kavrulmuş Akıtaç
 
 <GameScene zoom="3" interactive={true}>

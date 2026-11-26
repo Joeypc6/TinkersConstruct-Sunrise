@@ -1,3 +1,8 @@
+---
+item_ids:
+- minecraft:creeper_head
+---
+
 # 實體熔煉
 
 - [實體熔煉](entitymelting.md)

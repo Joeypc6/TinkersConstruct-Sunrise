@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:foundry_controller
+---
+
 # 熔铸炉控制器
 
 <GameScene zoom="3" interactive={true}>

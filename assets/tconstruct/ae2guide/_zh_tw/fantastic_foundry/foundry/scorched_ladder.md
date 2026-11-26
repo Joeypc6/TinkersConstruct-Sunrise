@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_ladder
+---
+
 # 焦褐梯子
 
 <GameScene zoom="3" interactive={true}>

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:dragon_scale
+---
+
 # 龍鱗
 
 <ItemImage id="tconstruct:dragon_scale" scale="2" />

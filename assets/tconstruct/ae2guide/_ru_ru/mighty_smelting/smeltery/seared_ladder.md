@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_ladder
+---
+
 # Обожжённая лестница
 
 <GameScene zoom="3" interactive={true}>

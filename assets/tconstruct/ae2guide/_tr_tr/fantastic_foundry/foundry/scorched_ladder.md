@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_ladder
+---
+
 # Kavrulmuş Merdiven
 
 <GameScene zoom="3" interactive={true}>

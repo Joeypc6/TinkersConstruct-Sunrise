@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:encyclopedia
+---
+
 # Enciclopédia do Tinkerando
 
 - [Introdução](intro/index.md)

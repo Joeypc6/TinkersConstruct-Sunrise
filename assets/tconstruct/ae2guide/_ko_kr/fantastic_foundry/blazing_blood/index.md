@@ -1,3 +1,12 @@
+---
+item_ids:
+- tconstruct:blazing_blood_bucket
+- tconstruct:blazewood
+- tconstruct:blazewood_fence
+- tconstruct:blazewood_slab
+- tconstruct:blazewood_stairs
+---
+
 # 불타오르는 피
 
 타오르는 블레이즈보다 더 좋은 것은 없습니다.

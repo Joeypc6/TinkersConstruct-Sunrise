@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:piggy_backpack
+---
+
 # Mochila de Porco
 
 ![](tconstruct:book/piggybackpack.png)

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_ladder
+---
+
 # 그을린 사다리
 
 <GameScene zoom="3" interactive={true}>

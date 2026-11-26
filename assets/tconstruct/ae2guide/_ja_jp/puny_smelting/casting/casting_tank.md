@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_casting_tank
+---
+
 # 鋳造タンク
 
 <GameScene zoom="3" interactive={true}>

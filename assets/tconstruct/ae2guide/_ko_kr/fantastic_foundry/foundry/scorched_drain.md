@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_drain
+---
+
 # 타오른 배출구
 
 <GameScene zoom="3" interactive={true}>

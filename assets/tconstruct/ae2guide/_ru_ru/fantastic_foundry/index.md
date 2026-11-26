@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:fantastic_foundry
+---
+
 # Литейное дело: Фантастическая металлургия
 
 - [Введение](intro/index.md)

@@ -1,3 +1,10 @@
+---
+item_ids:
+- tconstruct:seared_fuel_tank
+- tconstruct:seared_ingot_tank
+- tconstruct:seared_lantern
+---
+
 # Réservoirs Scellés
 
 <GameScene zoom="3" interactive={true}>

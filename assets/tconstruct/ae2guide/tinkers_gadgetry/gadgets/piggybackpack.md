@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:piggy_backpack
+---
+
 # Piggybackpack
 
 ![](tconstruct:book/piggybackpack.png)

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_chute
+---
+
 # 焦黑滑槽
 
 <GameScene zoom="3" interactive={true}>

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:cobalt_shard
+---
+
 # コバルトの欠片
 
 <GameScene zoom="3" interactive={true}>

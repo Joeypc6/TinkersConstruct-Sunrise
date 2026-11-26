@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:piggy_backpack
+---
+
 # Свино-рюкзак
 
 ![](tconstruct:book/piggybackpack.png)

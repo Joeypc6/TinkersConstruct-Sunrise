@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:foundry_controller
+---
+
 # Контроллер литейной печи
 
 <GameScene zoom="3" interactive={true}>

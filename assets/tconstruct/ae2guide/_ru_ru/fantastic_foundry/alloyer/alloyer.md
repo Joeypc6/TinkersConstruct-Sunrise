@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_alloyer
+---
+
 # Смешиватель
 
 <GameScene zoom="3" interactive={true}>

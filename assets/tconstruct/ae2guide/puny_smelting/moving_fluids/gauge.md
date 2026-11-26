@@ -1,3 +1,13 @@
+---
+item_ids:
+- tconstruct:copper_gauge
+- tconstruct:obsidian_gauge
+- tconstruct:scorched_fuel_gauge
+- tconstruct:scorched_ingot_gauge
+- tconstruct:seared_fuel_gauge
+- tconstruct:seared_ingot_gauge
+---
+
 # Gauge
 
 <GameScene zoom="3" interactive={true}>

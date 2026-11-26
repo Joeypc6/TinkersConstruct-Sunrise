@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:encyclopedia
+---
+
 # Encyclopédie du bricolage
 
 - [Introduction](intro/index.md)

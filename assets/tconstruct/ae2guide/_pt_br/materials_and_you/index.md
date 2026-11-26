@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:materials_and_you
+---
+
 # Materiais & Você
 
 - [Introdução](intro/index.md)

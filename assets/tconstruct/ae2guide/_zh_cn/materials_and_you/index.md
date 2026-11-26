@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:materials_and_you
+---
+
 # 材料与你
 
 - [介绍](intro/index.md)

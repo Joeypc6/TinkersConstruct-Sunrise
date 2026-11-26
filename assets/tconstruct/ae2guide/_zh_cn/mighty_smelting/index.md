@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:mighty_smelting
+---
+
 # 大师熔炼术
 
 - [介绍](intro/index.md)

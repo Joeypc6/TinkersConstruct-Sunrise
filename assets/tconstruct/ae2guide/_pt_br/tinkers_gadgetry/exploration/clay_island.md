@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:terracube_spawn_egg
+---
+
 # Ilhas de Argila
 
 <GameScene zoom="3" interactive={true}>

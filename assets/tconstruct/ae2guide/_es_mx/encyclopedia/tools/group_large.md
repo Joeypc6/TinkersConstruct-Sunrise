@@ -1,3 +1,13 @@
+---
+item_ids:
+- tconstruct:cleaver
+- tconstruct:broad_axe
+- tconstruct:excavator
+- tconstruct:scythe
+- tconstruct:sledge_hammer
+- tconstruct:vein_hammer
+---
+
 # Herramientas amplias
 
 Todas las herramientas amplias requieren el Yunque de Tinker para ser creadas y para cambiar sus piezas. La mayoría requieren 4 piezas de herramienta y comienzan con solo 2 ranuras de mejora y 1 ranura de habilidad.

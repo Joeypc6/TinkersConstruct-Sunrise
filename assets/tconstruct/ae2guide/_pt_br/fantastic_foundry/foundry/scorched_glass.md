@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_glass
+---
+
 # Vidro Chamuscado
 
 <GameScene zoom="3" interactive={true}>

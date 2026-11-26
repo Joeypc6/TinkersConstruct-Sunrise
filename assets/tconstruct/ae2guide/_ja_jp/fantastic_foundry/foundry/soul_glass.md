@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_soul_glass
+---
+
 # 焦熱ソウルガラス
 
 <GameScene zoom="3" interactive={true}>

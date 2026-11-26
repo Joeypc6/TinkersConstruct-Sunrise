@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:tinkers_gadgetry
+---
+
 # Литейное дело: Гаджеты
 
 - [Введение](intro/index.md)

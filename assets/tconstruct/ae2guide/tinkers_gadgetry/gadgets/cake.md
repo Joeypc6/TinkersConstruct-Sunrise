@@ -1,3 +1,13 @@
+---
+item_ids:
+- tconstruct:blood_cake
+- tconstruct:earth_cake
+- tconstruct:ender_cake
+- tconstruct:ichor_cake
+- tconstruct:magma_cake
+- tconstruct:sky_cake
+---
+
 # Slime Cake
 
 <GameScene zoom="3" interactive={true}>

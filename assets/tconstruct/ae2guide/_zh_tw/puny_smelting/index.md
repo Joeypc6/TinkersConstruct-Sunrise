@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:puny_smelting
+---
+
 # 入門熔煉術
 
 - [介紹](intro/index.md)

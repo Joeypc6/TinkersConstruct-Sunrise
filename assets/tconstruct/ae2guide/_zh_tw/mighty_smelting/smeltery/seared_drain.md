@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_drain
+---
+
 # 焦黑排液孔
 
 <GameScene zoom="3" interactive={true}>

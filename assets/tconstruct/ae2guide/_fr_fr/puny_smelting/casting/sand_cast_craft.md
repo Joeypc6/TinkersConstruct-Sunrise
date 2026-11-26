@@ -1,3 +1,9 @@
+---
+item_ids:
+- tconstruct:blank_red_sand_cast
+- tconstruct:blank_sand_cast
+---
+
 # Fabrication de Moules en Sable
 
 <Row>

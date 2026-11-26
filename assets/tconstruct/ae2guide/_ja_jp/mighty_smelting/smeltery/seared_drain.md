@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_drain
+---
+
 # 焼成石のドレン
 
 <GameScene zoom="3" interactive={true}>

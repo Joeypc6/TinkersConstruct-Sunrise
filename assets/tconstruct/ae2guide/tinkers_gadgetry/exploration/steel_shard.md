@@ -1,3 +1,12 @@
+---
+item_ids:
+- tconstruct:steel_shard
+- tconstruct:steel_block
+- tconstruct:steel_cluster
+- tconstruct:steel_ingot
+- tconstruct:steel_nugget
+---
+
 # Steel Shards
 
 <GameScene zoom="3" interactive={true}>

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:dragon_scale
+---
+
 # Dragon Scales
 
 <ItemImage id="tconstruct:dragon_scale" scale="2" />

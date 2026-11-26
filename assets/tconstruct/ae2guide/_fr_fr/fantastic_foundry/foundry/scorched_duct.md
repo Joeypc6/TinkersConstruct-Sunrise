@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_duct
+---
+
 # Conduit Calciné
 
 <GameScene zoom="3" interactive={true}>

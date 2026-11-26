@@ -1,3 +1,17 @@
+---
+item_ids:
+- tconstruct:cobalt_ore
+- tconstruct:cobalt_block
+- tconstruct:cobalt_cluster
+- tconstruct:cobalt_ingot
+- tconstruct:cobalt_nugget
+- tconstruct:cobalt_platform
+- tconstruct:cobalt_reinforcement
+- tconstruct:molten_cobalt_bucket
+- tconstruct:raw_cobalt
+- tconstruct:raw_cobalt_block
+---
+
 # Cobalto
 
 <GameScene zoom="3" interactive={true}>

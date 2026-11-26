@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_duct
+---
+
 # 그을린 송출구
 
 <GameScene zoom="3" interactive={true}>

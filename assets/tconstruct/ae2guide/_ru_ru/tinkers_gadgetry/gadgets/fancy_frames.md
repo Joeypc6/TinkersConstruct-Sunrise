@@ -1,3 +1,13 @@
+---
+item_ids:
+- tconstruct:clear_item_frame
+- tconstruct:diamond_item_frame
+- tconstruct:gold_item_frame
+- tconstruct:manyullyn_item_frame
+- tconstruct:netherite_item_frame
+- tconstruct:reversed_gold_item_frame
+---
+
 # Необычные рамки
 
 ![](tconstruct:book/fancy_frames.png)

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:puny_smelting
+---
+
 # Puny Smelting
 
 - [Introduction](intro/index.md)

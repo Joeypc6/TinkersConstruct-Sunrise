@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_soul_glass
+---
+
 # Verre d’Âme Calciné
 
 <GameScene zoom="3" interactive={true}>

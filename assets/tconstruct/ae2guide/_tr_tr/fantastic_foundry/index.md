@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:fantastic_foundry
+---
+
 # Düşlemsel Dökümevi
 
 - [Tanıtım](intro/index.md)

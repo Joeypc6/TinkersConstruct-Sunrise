@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:tinkers_gadgetry
+---
+
 # Tinker's Gadgetry
 
 - [Introduction](intro/index.md)

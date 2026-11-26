@@ -1,3 +1,15 @@
+---
+item_ids:
+- tconstruct:pickaxe
+- tconstruct:dagger
+- tconstruct:flint_and_brick
+- tconstruct:hand_axe
+- tconstruct:kama
+- tconstruct:mattock
+- tconstruct:pickadze
+- tconstruct:sword
+---
+
 # 小型道具
 
 小型道具はティンカー台またはティンカー金床で作成できます。これらは2～3個の部品からなり、2～3個の能力を持ちます。ほとんどの小型道具は、1つのアビリティスロット、3つのアップグレードスロットから始まります。

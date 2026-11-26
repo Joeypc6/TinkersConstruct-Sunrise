@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_drain
+---
+
 # Dreno Chamuscado
 
 <GameScene zoom="3" interactive={true}>

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:tinkers_anvil
+---
+
 # 工匠砧
 
 <GameScene zoom="3" interactive={true}>

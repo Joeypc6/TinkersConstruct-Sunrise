@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_soul_glass
+---
+
 # Verre d'Âme Scellé
 
 <GameScene zoom="3" interactive={true}>

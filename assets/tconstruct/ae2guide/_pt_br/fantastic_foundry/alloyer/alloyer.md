@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_alloyer
+---
+
 # Fundição de Ligas
 
 <GameScene zoom="3" interactive={true}>

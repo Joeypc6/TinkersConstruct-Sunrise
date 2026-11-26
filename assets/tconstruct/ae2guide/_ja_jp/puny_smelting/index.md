@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:puny_smelting
+---
+
 # 初等精錬
 
 - [はじめに](intro/index.md)

@@ -1,3 +1,12 @@
+---
+item_ids:
+- tconstruct:knightmetal_shard
+- tconstruct:knightmetal_block
+- tconstruct:knightmetal_cluster
+- tconstruct:knightmetal_ingot
+- tconstruct:knightmetal_nugget
+---
+
 # Fragmentos de knightmetal
 
 <GameScene zoom="3" interactive={true}>

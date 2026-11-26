@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_tinted_glass
+---
+
 # Gölgeli Kararmış Cam
 
 <GameScene zoom="3" interactive={true}>

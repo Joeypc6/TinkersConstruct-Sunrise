@@ -1,3 +1,8 @@
+---
+item_ids:
+- minecraft:redstone
+---
+
 # Modificadores
 
 Los modificadores son mejoras adicionales que se pueden aplicar a una herramienta, de forma similar a los encantamientos. Las secciones a continuación describen cada tipo de modificador:

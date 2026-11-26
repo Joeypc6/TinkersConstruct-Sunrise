@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:mighty_smelting
+---
+
 # Литейное дело: Тяжёлая металлургия
 
 - [Введение](intro/index.md)

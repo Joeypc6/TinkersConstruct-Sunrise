@@ -1,3 +1,22 @@
+---
+item_ids:
+- tconstruct:plate_chestplate
+- tconstruct:plate_boots
+- tconstruct:plate_helmet
+- tconstruct:plate_leggings
+- tconstruct:plate_shield
+- tconstruct:slime_boots
+- tconstruct:slime_helmet
+- tconstruct:slime_leggings
+- tconstruct:slime_wings
+- tconstruct:slimy_chestplate
+- tconstruct:travelers_boots
+- tconstruct:travelers_chestplate
+- tconstruct:travelers_helmet
+- tconstruct:travelers_leggings
+- tconstruct:travelers_shield
+---
+
 # Información de armadura
 
 La armadura puede crearse de diversas formas. Algunas se crean en la mesa de trabajo, otras en la estación de tinkers y otras se fabrican mediante fundición.

@@ -1,3 +1,9 @@
+---
+item_ids:
+- tconstruct:scorched_faucet
+- tconstruct:seared_faucet
+---
+
 # 주조용 꼭지
 
 <GameScene zoom="3" interactive={true}>

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:tinkers_gadgetry
+---
+
 # Aparelhos do Tinker
 
 - [Introdução](intro/index.md)

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_chute
+---
+
 # 타오른 전송구
 
 <GameScene zoom="3" interactive={true}>

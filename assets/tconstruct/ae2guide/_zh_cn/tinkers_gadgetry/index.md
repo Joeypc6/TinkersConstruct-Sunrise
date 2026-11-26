@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:tinkers_gadgetry
+---
+
 # 工匠装置宝典
 
 - [介绍](intro/index.md)

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:piggy_backpack
+---
+
 # Sac à Dos-Cochon
 
 ![](tconstruct:book/piggybackpack.png)

@@ -1,3 +1,13 @@
+---
+item_ids:
+- tconstruct:cleaver
+- tconstruct:broad_axe
+- tconstruct:excavator
+- tconstruct:scythe
+- tconstruct:sledge_hammer
+- tconstruct:vein_hammer
+---
+
 # Broad Tools
 
 All broad tools require the Tinker's Anvil to be created, and to swap parts. Most require 4 tool parts, and start with only 2 upgrade slots and 1 ability slot.

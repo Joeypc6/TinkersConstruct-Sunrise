@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_glass
+---
+
 # 焦熱ガラス
 
 <GameScene zoom="3" interactive={true}>

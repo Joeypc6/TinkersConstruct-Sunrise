@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:materials_and_you
+---
+
 # 匠魂寶典：材料與你
 
 - [介紹](intro/index.md)

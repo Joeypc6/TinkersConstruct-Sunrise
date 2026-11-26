@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:encyclopedia
+---
+
 # 工匠大百科
 
 - [介紹](intro/index.md)

@@ -1,3 +1,11 @@
+---
+item_ids:
+- tconstruct:budding_ichor_slime_crystal
+- tconstruct:ichor_slime_crystal
+- tconstruct:ichor_slime_crystal_block
+- tconstruct:ichor_slime_crystal_cluster
+---
+
 # 靈漿水晶洞
 
 <GameScene zoom="3" interactive={true}>

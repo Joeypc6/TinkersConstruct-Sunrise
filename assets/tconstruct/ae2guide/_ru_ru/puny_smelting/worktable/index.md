@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:modifier_crystal
+---
+
 # Рабочий стол для модификаторов
 
 <GameScene zoom="3" interactive={true}>

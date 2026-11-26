@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:copper_can
+---
+
 # Bakır Teneke Kutu
 
 Bakır teneke kutuları (ve kovaları!) sıvıları elle aktarmada kullanılabilir.

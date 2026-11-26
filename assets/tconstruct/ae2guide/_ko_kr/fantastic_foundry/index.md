@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:fantastic_foundry
+---
+
 # 환상적인 주조
 
 - [소개](intro/index.md)

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:cobalt_shard
+---
+
 # Cobalt Shards
 
 <GameScene zoom="3" interactive={true}>

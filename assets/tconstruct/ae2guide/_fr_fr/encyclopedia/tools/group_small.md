@@ -1,3 +1,15 @@
+---
+item_ids:
+- tconstruct:pickaxe
+- tconstruct:dagger
+- tconstruct:flint_and_brick
+- tconstruct:hand_axe
+- tconstruct:kama
+- tconstruct:mattock
+- tconstruct:pickadze
+- tconstruct:sword
+---
+
 # Petits Outils
 
 Tous les petits outils peuvent être créés soit à la Station du Tinker, soit à l'Enclume du Tinker. Ils nécessitent entre 2 et 3 pièces, offrant 2 à 3 traits. La plupart des petits outils commencent aussi avec 1 emplacement de capacité et 3 emplacements d'amélioration.

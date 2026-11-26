@@ -1,3 +1,11 @@
+---
+item_ids:
+- tconstruct:bamboo_armor_stand
+- tconstruct:bone_armor_stand
+- tconstruct:clear_armor_stand
+- tconstruct:necrotic_bone_armor_stand
+---
+
 # 远古材料（盔甲）
 
 *如今之物，不复旧时之质*

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:smeltery_controller
+---
+
 # 乾式精錬炉コントローラー
 
 <GameScene zoom="3" interactive={true}>

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_duct
+---
+
 # 焼成石のダクト
 
 <GameScene zoom="3" interactive={true}>

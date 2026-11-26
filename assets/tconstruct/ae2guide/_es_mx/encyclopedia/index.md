@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:encyclopedia
+---
+
 # Enciclopedia de Experimentación
 
 - [Introducción](intro/index.md)

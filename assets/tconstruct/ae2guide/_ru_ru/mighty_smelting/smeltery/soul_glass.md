@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_soul_glass
+---
+
 # Обожжённое стекло душ
 
 <GameScene zoom="3" interactive={true}>

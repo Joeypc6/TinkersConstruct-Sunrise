@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_duct
+---
+
 # 타오른 송출구
 
 <GameScene zoom="3" interactive={true}>

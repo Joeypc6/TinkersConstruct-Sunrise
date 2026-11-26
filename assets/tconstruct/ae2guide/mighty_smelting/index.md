@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:mighty_smelting
+---
+
 # Mighty Smelting
 
 - [Introduction](intro/index.md)

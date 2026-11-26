@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_fluid_cannon
+---
+
 # Tanque Proxy
 
 <GameScene zoom="3" interactive={true}>

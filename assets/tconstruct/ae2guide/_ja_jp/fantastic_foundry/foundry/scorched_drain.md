@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_drain
+---
+
 # 焦熱石のドレン
 
 <GameScene zoom="3" interactive={true}>

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:copper_can
+---
+
 # Latas de cobre
 
 Las latas de cobre (¡y los cubos!) pueden usarse para transportar fluidos manualmente.

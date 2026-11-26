@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:dragon_scale
+---
+
 # Чешуя дракона
 
 <ItemImage id="tconstruct:dragon_scale" scale="2" />

@@ -1,3 +1,15 @@
+---
+item_ids:
+- tconstruct:pickaxe
+- tconstruct:dagger
+- tconstruct:flint_and_brick
+- tconstruct:hand_axe
+- tconstruct:kama
+- tconstruct:mattock
+- tconstruct:pickadze
+- tconstruct:sword
+---
+
 # 도구 설명
 
 모든 작은 도구는 대장장이 작업대나 대장장이의 모루에서 만들 수 있습니다. 2~3개의 부품을 사용하며, 대부분의 작은 도구는 1개의 능력 슬롯과 3개의 강화 슬롯이 있습니다.

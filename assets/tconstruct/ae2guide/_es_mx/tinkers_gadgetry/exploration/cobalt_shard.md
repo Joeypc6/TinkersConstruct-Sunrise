@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:cobalt_shard
+---
+
 # Fragmentos de cobalto
 
 <GameScene zoom="3" interactive={true}>

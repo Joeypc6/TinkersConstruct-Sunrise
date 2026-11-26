@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:puny_smelting
+---
+
 # La fonte pour les nuls
 
 - [Introduction](intro/index.md)

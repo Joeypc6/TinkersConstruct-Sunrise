@@ -1,3 +1,12 @@
+---
+item_ids:
+- tconstruct:blazing_blood_bucket
+- tconstruct:blazewood
+- tconstruct:blazewood_fence
+- tconstruct:blazewood_slab
+- tconstruct:blazewood_stairs
+---
+
 # 燃え盛る血液
 
 灼熱のブレイズに勝るものはありません。

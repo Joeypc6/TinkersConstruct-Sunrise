@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:tinkers_gadgetry
+---
+
 # 팅커 장치
 
 - [소개](intro/index.md)

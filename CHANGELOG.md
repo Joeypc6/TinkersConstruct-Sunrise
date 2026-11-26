@@ -7,6 +7,9 @@
   Java. Before this no mob could ride.
 - Filling a tool's tank from the world takes the first fluid source you look at, as Java's bucket does, and no longer
   skips past it or picks a flowing block.
+- Guide: every page, in English and the nine translations, names its items in `item_ids:`, as AE2's pages do. W over
+  an item and the item-name links work as before, with each page listing its own items. W over a pickaxe now
+  opens Small Tools, not Repairing.
 - Fixed a crash at world load on the new build: the slimy chestplate's tank was registered under the wrong item id.
 
 ## 3.12.3

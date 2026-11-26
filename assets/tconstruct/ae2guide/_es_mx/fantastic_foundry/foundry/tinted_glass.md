@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_tinted_glass
+---
+
 # Cristal chamuscado tintado
 
 <GameScene zoom="3" interactive={true}>

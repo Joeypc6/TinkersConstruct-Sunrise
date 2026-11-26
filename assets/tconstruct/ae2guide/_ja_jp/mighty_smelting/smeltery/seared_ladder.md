@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_ladder
+---
+
 # 焼成石のはしご
 
 <GameScene zoom="3" interactive={true}>

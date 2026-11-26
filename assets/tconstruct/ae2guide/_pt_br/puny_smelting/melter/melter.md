@@ -1,3 +1,9 @@
+---
+item_ids:
+- tconstruct:seared_melter
+- tconstruct:seared_heater
+---
+
 # O Fundidor
 
 <GameScene zoom="3" interactive={true}>

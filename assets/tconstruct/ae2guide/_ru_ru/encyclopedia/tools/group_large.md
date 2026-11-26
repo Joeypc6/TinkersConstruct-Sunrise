@@ -1,3 +1,13 @@
+---
+item_ids:
+- tconstruct:cleaver
+- tconstruct:broad_axe
+- tconstruct:excavator
+- tconstruct:scythe
+- tconstruct:sledge_hammer
+- tconstruct:vein_hammer
+---
+
 # Широкие инструменты
 
 Для создания всех больших инструментов требуется литейная наковальня, а также замена деталей. Для большинства требуется 4 детали инструмента, и изначально имеется только 2 слота для улучшений и 1 слот для умений.

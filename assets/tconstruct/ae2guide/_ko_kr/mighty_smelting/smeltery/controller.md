@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:smeltery_controller
+---
+
 # 제련소 관리기
 
 <GameScene zoom="3" interactive={true}>

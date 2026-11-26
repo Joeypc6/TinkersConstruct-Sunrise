@@ -1,3 +1,12 @@
+---
+item_ids:
+- tconstruct:battlesign
+- tconstruct:melting_pan
+- tconstruct:minotaur_axe
+- tconstruct:swasher
+- tconstruct:war_pick
+---
+
 # 古代の道具
 
 古代の道具はクラフトすることができず、ワールド内の戦利品で見つけるか、行商人から買うことになる。素材はランダムで、パーツ交換で変更することはできない。

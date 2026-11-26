@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:puny_smelting
+---
+
 # Cılız Kallama
 
 - [Tanıtım](intro/index.md)

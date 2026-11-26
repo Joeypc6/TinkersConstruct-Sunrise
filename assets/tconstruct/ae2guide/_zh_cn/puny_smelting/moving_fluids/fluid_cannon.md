@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_fluid_cannon
+---
+
 # 流体加农炮
 
 <GameScene zoom="3" interactive={true}>

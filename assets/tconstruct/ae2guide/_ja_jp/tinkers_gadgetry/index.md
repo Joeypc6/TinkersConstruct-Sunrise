@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:tinkers_gadgetry
+---
+
 # ティンカーのガジェット類
 
 - [はじめに](intro/index.md)

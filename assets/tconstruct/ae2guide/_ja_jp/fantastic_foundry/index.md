@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:fantastic_foundry
+---
+
 # 魅惑の鋳造炉
 
 - [はじめに](intro/index.md)

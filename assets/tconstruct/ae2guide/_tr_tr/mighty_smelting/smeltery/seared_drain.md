@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_drain
+---
+
 # Kararmış Akıtaç
 
 <GameScene zoom="3" interactive={true}>

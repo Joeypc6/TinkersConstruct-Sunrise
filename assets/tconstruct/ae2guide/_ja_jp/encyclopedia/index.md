@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:encyclopedia
+---
+
 # ティンカー大辞典
 
 - [はじめに](intro/index.md)

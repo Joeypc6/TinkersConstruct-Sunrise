@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_duct
+---
+
 # 焦褐輸導孔
 
 <GameScene zoom="3" interactive={true}>

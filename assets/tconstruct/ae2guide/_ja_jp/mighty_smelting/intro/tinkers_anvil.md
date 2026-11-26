@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:tinkers_anvil
+---
+
 # ティンカー金床
 
 <GameScene zoom="3" interactive={true}>

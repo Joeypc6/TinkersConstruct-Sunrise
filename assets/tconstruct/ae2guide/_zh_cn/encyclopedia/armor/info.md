@@ -1,3 +1,22 @@
+---
+item_ids:
+- tconstruct:plate_chestplate
+- tconstruct:plate_boots
+- tconstruct:plate_helmet
+- tconstruct:plate_leggings
+- tconstruct:plate_shield
+- tconstruct:slime_boots
+- tconstruct:slime_helmet
+- tconstruct:slime_leggings
+- tconstruct:slime_wings
+- tconstruct:slimy_chestplate
+- tconstruct:travelers_boots
+- tconstruct:travelers_chestplate
+- tconstruct:travelers_helmet
+- tconstruct:travelers_leggings
+- tconstruct:travelers_shield
+---
+
 # 关于盔甲
 
 匠魂模组的盔甲有着多种制作方式。有的可以在工作站中就能合成，有的需要在工匠站中组 装，还有的需要浇注才能完成。

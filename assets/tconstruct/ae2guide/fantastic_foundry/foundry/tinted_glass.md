@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_tinted_glass
+---
+
 # Tinted Scorched Glass
 
 <GameScene zoom="3" interactive={true}>

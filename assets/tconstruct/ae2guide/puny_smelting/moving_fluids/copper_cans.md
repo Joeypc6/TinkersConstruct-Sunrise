@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:copper_can
+---
+
 # Copper Cans
 
 Copper cans (and buckets!) can be used to manually transfer fluids around.

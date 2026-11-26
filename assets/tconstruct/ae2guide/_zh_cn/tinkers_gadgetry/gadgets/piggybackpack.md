@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:piggy_backpack
+---
+
 # 肩驮架
 
 ![](tconstruct:book/piggybackpack.png)

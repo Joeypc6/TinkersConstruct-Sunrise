@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_chute
+---
+
 # 焦熱石のシュート
 
 <GameScene zoom="3" interactive={true}>

@@ -1,3 +1,15 @@
+---
+item_ids:
+- tconstruct:pickaxe
+- tconstruct:dagger
+- tconstruct:flint_and_brick
+- tconstruct:hand_axe
+- tconstruct:kama
+- tconstruct:mattock
+- tconstruct:pickadze
+- tconstruct:sword
+---
+
 # 小型工具
 
 小型工具都可以在工匠站或工匠砧上合成。需 要2到3个部件，自带2到3种特性。绝大多数小 型工具还会初始自带1个能力槽与3个升级槽。

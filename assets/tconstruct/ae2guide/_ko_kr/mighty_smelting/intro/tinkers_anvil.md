@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:tinkers_anvil
+---
+
 # 대장장이의 모루
 
 <GameScene zoom="3" interactive={true}>

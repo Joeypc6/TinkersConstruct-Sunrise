@@ -1,3 +1,13 @@
+---
+item_ids:
+- tconstruct:cleaver
+- tconstruct:broad_axe
+- tconstruct:excavator
+- tconstruct:scythe
+- tconstruct:sledge_hammer
+- tconstruct:vein_hammer
+---
+
 # Ferramentas Grandes
 
 Todas as ferramentas grandes requerem a Bigorna do Tinker's para serem fabricadas e para substituir suas peças. A maioria exige 4 peças para as ferramentas, e começam com apenas 2 slots de melhorias e 1 slot de habilidade.

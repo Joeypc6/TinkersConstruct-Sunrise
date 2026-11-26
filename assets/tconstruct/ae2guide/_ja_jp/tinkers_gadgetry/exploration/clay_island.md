@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:terracube_spawn_egg
+---
+
 # 粘土島
 
 <GameScene zoom="3" interactive={true}>

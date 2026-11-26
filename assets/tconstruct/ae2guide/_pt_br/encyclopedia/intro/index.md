@@ -1,3 +1,8 @@
+---
+item_ids:
+- minecraft:paper
+---
+
 # Introdução
 
 - [Prólogo](foreward.md)

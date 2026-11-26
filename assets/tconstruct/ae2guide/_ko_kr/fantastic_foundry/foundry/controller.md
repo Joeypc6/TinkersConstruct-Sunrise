@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:foundry_controller
+---
+
 # 용해소 관리기
 
 <GameScene zoom="3" interactive={true}>

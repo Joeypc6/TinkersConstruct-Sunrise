@@ -1,3 +1,9 @@
+---
+item_ids:
+- tconstruct:scorched_faucet
+- tconstruct:seared_faucet
+---
+
 # 澆注口
 
 <GameScene zoom="3" interactive={true}>

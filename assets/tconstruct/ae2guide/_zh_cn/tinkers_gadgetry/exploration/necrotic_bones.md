@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:necrotic_bone
+---
+
 # 噬生之骨
 
 <ItemImage id="tconstruct:necrotic_bone" scale="2" />

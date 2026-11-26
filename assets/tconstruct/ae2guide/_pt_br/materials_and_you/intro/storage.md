@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:fake_storage_block
+---
+
 # Baús de Armazenamento
 
 <GameScene zoom="3" interactive={true}>

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:end_fluid_cannon
+---
+
 # Fluid Cannon
 
 <GameScene zoom="3" interactive={true}>

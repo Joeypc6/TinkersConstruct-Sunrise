@@ -1,3 +1,11 @@
+---
+item_ids:
+- tconstruct:ichor_slime_ball
+- tconstruct:large_ichor_slime_crystal_bud
+- tconstruct:medium_ichor_slime_crystal_bud
+- tconstruct:small_ichor_slime_crystal_bud
+---
+
 # 灵浆
 
 <ItemImage id="tconstruct:ichor_slime_ball" scale="2" />

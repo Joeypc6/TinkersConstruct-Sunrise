@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_ladder
+---
+
 # Kararmış Merdiven
 
 <GameScene zoom="3" interactive={true}>

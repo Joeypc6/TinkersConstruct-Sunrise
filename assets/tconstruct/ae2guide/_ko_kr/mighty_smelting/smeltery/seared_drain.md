@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_drain
+---
+
 # 그을린 배출구
 
 <GameScene zoom="3" interactive={true}>

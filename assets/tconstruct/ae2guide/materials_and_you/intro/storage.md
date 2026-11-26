@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:fake_storage_block
+---
+
 # Storage Chests
 
 <GameScene zoom="3" interactive={true}>

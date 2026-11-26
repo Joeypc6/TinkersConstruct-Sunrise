@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:mighty_smelting
+---
+
 # Yavuz Kallama
 
 - [Tanıtım](intro/index.md)

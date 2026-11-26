@@ -1,3 +1,17 @@
+---
+item_ids:
+- tconstruct:arrow
+- tconstruct:crossbow
+- tconstruct:crystalshot
+- tconstruct:fishing_rod
+- tconstruct:flint_shuriken
+- tconstruct:javelin
+- tconstruct:longbow
+- tconstruct:quartz_shuriken
+- tconstruct:shuriken
+- tconstruct:throwing_axe
+---
+
 # 遠距離武器
 
 遠距離武器は、遠くから敵を攻撃するのに最適です。

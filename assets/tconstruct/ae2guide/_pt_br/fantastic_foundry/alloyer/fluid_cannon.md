@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_fluid_cannon
+---
+
 # Canhão de Fluido
 
 <GameScene zoom="3" interactive={true}>

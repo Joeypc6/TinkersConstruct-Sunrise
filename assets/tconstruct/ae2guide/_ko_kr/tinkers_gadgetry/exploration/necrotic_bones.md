@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:necrotic_bone
+---
+
 # 영혼이 깃든 뼈
 
 <ItemImage id="tconstruct:necrotic_bone" scale="2" />

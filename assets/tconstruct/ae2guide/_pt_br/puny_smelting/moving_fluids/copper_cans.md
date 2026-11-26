@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:copper_can
+---
+
 # Latas de Cobre
 
 Latas de cobre (e baldes!) podem ser usadas para transferir fluido manualmente.

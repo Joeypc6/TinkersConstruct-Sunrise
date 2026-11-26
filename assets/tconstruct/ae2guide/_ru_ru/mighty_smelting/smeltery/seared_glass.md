@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_glass
+---
+
 # Обожжённое стекло
 
 <GameScene zoom="3" interactive={true}>

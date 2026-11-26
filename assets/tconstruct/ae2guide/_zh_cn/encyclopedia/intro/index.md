@@ -1,3 +1,8 @@
+---
+item_ids:
+- minecraft:paper
+---
+
 # 引言
 
 - [引   言](foreward.md)

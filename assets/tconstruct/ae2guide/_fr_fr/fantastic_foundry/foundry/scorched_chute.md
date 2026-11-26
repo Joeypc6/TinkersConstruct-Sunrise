@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_chute
+---
+
 # Trémie Calcinée
 
 <GameScene zoom="3" interactive={true}>

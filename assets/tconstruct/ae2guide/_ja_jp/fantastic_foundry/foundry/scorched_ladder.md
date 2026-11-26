@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_ladder
+---
+
 # 焦熱石のはしご
 
 <GameScene zoom="3" interactive={true}>

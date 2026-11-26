@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_glass
+---
+
 # Vidro Carbonizado
 
 <GameScene zoom="3" interactive={true}>

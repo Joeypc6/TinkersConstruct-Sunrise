@@ -1,3 +1,13 @@
+---
+item_ids:
+- tconstruct:cleaver
+- tconstruct:broad_axe
+- tconstruct:excavator
+- tconstruct:scythe
+- tconstruct:sledge_hammer
+- tconstruct:vein_hammer
+---
+
 # 도구 설명
 
 모든 넓은 도구는 대장장이의 모루에서 만들 수 있습니다. 대부분 4개의 부품을 사용하며, 대부분의 넓은 도구는 1개의 능력 슬롯과 2개의 강화 슬롯이 있습니다.

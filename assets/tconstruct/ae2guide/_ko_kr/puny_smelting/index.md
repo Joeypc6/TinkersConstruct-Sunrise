@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:puny_smelting
+---
+
 # 간단한 제련
 
 - [소개](intro/index.md)

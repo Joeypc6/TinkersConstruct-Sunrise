@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:encyclopedia
+---
+
 # Литейное дело: Металлургическая энциклопедия
 
 - [Введение](intro/index.md)

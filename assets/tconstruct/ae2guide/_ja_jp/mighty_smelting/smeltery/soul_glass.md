@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_soul_glass
+---
+
 # 焼成ソウルガラス
 
 <GameScene zoom="3" interactive={true}>

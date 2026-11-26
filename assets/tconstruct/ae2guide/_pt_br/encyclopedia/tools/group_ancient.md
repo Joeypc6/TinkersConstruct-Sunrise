@@ -1,3 +1,12 @@
+---
+item_ids:
+- tconstruct:battlesign
+- tconstruct:melting_pan
+- tconstruct:minotaur_axe
+- tconstruct:swasher
+- tconstruct:war_pick
+---
+
 # Ferramentas Ancestrais
 
 Ferramentas ancestrais não podem ser fabricadas; em vez disso, elas são encontradas no mundo como saque ou compradas de comerciantes ambulantes. Seus materiais são aleatórios e não podem ser alterados por troca de partes.

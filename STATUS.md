@@ -44,6 +44,11 @@ Updated 2026-11-26 by the Tinkers session.
   `tconstruct:slime_chestplate`, not the item `slimy_chestplate`. On ba1f24e an unknown item id stops the game at
   world load. Fixed with `data::tool_item_ids`. A new lib test checks every registered item id against the mod's
   item, block and fluid-bucket files (16 tests now).
+- **Guide item links:** every guide page, English and the nine translations, names its items in `item_ids:` front
+  matter, as AE2's pages do, so GuideME links an item's name to its page. The items map that used to be in
+  `ae2guide/index.json` is now in the pages themselves. The pickaxe now opens Small Tools, like the other small
+  tools; before, it opened Repairing. A lib test checks that every item has a page and that pages name only real
+  items (17 tests).
 - **Clippy:** fixed a constant `n.min(1).max(1)` (lint error) in `containers.rs`.
 
 ## Not done / next

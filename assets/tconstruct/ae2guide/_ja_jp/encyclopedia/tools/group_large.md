@@ -1,3 +1,13 @@
+---
+item_ids:
+- tconstruct:cleaver
+- tconstruct:broad_axe
+- tconstruct:excavator
+- tconstruct:scythe
+- tconstruct:sledge_hammer
+- tconstruct:vein_hammer
+---
+
 # 大型道具
 
 全ての大型道具は作成にティンカー金床が必要で、部品の交換も同じです。ほとんどの道具は4つの部品からなり、アップグレードスロットが2つ、アビリティスロットが1つの状態から始まります。

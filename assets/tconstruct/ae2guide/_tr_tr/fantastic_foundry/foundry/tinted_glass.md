@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_tinted_glass
+---
+
 # Gölgeli Kavrulmuş Cam
 
 <GameScene zoom="3" interactive={true}>

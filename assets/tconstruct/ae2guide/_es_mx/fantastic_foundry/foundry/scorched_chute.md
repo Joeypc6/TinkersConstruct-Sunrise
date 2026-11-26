@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_chute
+---
+
 # Tolva chamuscada
 
 <GameScene zoom="3" interactive={true}>

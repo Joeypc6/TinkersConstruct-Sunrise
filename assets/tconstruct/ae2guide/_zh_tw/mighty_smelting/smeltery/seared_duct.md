@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_duct
+---
+
 # 焦黑輸導孔
 
 <GameScene zoom="3" interactive={true}>

@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_glass
+---
+
 # 그을린 유리
 
 <GameScene zoom="3" interactive={true}>

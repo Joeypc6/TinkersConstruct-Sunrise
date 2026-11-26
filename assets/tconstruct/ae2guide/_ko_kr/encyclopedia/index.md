@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:encyclopedia
+---
+
 # 대장간 백과사전
 
 - [소개](intro/index.md)

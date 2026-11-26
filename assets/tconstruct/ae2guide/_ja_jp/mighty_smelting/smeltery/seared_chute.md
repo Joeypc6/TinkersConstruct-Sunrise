@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_chute
+---
+
 # 焼成石のシュート
 
 <GameScene zoom="3" interactive={true}>

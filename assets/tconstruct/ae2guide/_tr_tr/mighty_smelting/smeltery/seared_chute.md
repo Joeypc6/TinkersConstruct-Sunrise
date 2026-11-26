@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_chute
+---
+
 # Kararmış Oluk
 
 <GameScene zoom="3" interactive={true}>

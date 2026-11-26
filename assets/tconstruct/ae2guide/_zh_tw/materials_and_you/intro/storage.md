@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:fake_storage_block
+---
+
 # 儲存箱
 
 <GameScene zoom="3" interactive={true}>

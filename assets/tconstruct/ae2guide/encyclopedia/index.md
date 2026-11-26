@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:encyclopedia
+---
+
 # Encyclopedia of Tinkering
 
 - [Introduction](intro/index.md)

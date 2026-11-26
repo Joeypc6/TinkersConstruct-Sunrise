@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:seared_casting_tank
+---
+
 # Casting Tank
 
 <GameScene zoom="3" interactive={true}>

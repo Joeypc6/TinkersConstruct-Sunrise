@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_ladder
+---
+
 # 타오른 사다리
 
 <GameScene zoom="3" interactive={true}>

@@ -1,3 +1,9 @@
+---
+item_ids:
+- tconstruct:seared_melter
+- tconstruct:seared_heater
+---
+
 # 焦黑熔化爐
 
 <GameScene zoom="3" interactive={true}>

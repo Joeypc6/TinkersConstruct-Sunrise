@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:copper_can
+---
+
 # 구리 깡통
 
 구리 깡통(또는 양동이)을 사용하면, 액체를 담을 수 있다.

@@ -1,3 +1,9 @@
+---
+item_ids:
+- tconstruct:seared_channel
+- tconstruct:scorched_channel
+---
+
 # 액체로
 
 <GameScene zoom="3" interactive={true}>

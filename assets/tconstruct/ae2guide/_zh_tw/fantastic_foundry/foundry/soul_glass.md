@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_soul_glass
+---
+
 # 焦褐靈魂玻璃
 
 <GameScene zoom="3" interactive={true}>

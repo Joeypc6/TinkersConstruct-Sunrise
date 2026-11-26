@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:necrotic_bone
+---
+
 # Os Nécrotiques
 
 <ItemImage id="tconstruct:necrotic_bone" scale="2" />

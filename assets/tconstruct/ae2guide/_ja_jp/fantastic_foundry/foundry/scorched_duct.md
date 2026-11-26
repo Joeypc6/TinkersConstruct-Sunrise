@@ -1,3 +1,8 @@
+---
+item_ids:
+- tconstruct:scorched_duct
+---
+
 # 焦熱石のダクト
 
 <GameScene zoom="3" interactive={true}>
