@@ -3,7 +3,7 @@
  "allow_crystal": true,
  "amount_per_item": 1,
  "input": {
-  "item": "minecraft:chain"
+  "item": "minecraft:iron_chain"
  },
  "level": {
   "max": 3

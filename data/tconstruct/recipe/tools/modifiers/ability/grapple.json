@@ -4,10 +4,10 @@
  "check_trait_level": true,
  "inputs": [
   {
-   "item": "minecraft:chain"
+   "item": "minecraft:iron_chain"
   },
   {
-   "item": "minecraft:chain"
+   "item": "minecraft:iron_chain"
   },
   {
    "tag": "forge:ingots/slimesteel"

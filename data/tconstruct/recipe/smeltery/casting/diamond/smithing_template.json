@@ -5,7 +5,7 @@
    "item": "minecraft:netherite_upgrade_smithing_template"
   },
   {
-   "tag": "minecraft:trim_templates"
+   "tag": "tconstruct:trim_templates"
   }
  ],
  "cooling_time": 186,

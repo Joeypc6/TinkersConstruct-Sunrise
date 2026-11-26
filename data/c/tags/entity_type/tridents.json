@@ -1,6 +1,9 @@
 {
  "values": [
   "minecraft:trident",
-  "tconstruct:thrown_tool"
+  {
+   "id": "tconstruct:thrown_tool",
+   "required": false
+  }
  ]
 }

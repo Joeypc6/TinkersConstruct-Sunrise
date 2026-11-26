@@ -7,10 +7,10 @@ Updated 2026-11-26 by the Tinkers session.
 - **Published:** 3.12.3 (Early Access), pinned to Sunrise Dev 2026-11-24 (f8aa80e). The registry says it doesn't fit
   the current Dev build.
 - **Working copy:** re-pinned to Sunrise Dev 2026-11-26 (ba1f24e). It builds. `cargo sunrise-mod check` is clean,
-  clippy shows warnings only, and the 18 lib tests pass. It is packed and committed locally, not pushed or released.
+  clippy shows warnings only, and the 20 lib tests pass. It is packed and committed locally, not pushed or released.
   The version is bumped to 3.12.4; README, page.toml and the new CHANGELOG.md describe it (the piggyback pack is no
   longer listed as a gap).
-- **Test candidate:** `Z:\AE2Converter-build\shared-test-mods\tconstruct-3.12.4-ba1f24e.smod` (sha256 6c1b7a9b…),
+- **Test candidate:** `Z:\AE2Converter-build\shared-test-mods\tconstruct-3.12.4-ba1f24e.smod` (sha256 93617dc3…),
   3.12.4 with the guide changes and the optional damage-tag entries, for the shared ba1f24e game. Its steps are under "Tinkers' Construct" in `shared-test-mods\TESTS.md`.
 
 ## Changes since 3.12.3
@@ -52,6 +52,12 @@ Updated 2026-11-26 by the Tinkers session.
 - **Damage tags:** every `tconstruct:*` entry in a damage tag is `"required": false` (51 entries, 14 files). Sunrise
   doesn't bind mod damage types when tags load (sunrise#6120), and one missing required entry dropped 17 vanilla
   tags (`is_fire`, `bypasses_armor`...) whole. A lib test keeps the entries optional (18 tests).
+- **26.3 ids (round 2 load crash):** the hanging sign recipes named `minecraft:chain`, so the shared game refused
+  to load. Fixed to `iron_chain`, with `scute` changed to `turtle_scute` and `convertable_to_mud` to `convertible_to_mud`. Harmonious and the smithing template
+  recipes now use Tinkers' own `music_discs` / `trim_templates` tags. Tag members the port lacks (four entity types)
+  and the island biome tags' vanilla refs are optional. Lib tests ban the old ids and check every item in
+  `minecraft:*` recipes against 26.3's `items.json` (20 tests). Open: the two island biome tags failed to bind in
+  the shared game although every vanilla biome tag they name exists in 26.3 data.
 - **Clippy:** fixed a constant `n.min(1).max(1)` (lint error) in `containers.rs`.
 
 ## Not done / next

@@ -438,6 +438,86 @@ mod item_id_tests {
         assert!(bad.is_empty(), "required Tinkers damage type entries: {bad:?}");
     }
 
+    fn json_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = e.path();
+            if path.is_dir() {
+                json_files(&path, out);
+            } else if path.extension().is_some_and(|x| x == "json") {
+                out.push(path);
+            }
+        }
+    }
+
+    /// Ids 1.20.1 had and 26.3 renamed or removed. The game refuses a whole world load over one vanilla recipe naming
+    /// an unknown item (the shared game, 2026-11-26: `minecraft:chain` in the hanging sign recipes).
+    #[test]
+    fn data_names_no_pre_26_ids() {
+        const GONE: [&str; 5] = [
+            "\"minecraft:chain\"",              // minecraft:iron_chain
+            "\"minecraft:scute\"",              // minecraft:turtle_scute
+            "\"minecraft:convertable_to_mud\"", // minecraft:convertible_to_mud
+            "\"minecraft:music_discs\"",        // tconstruct:music_discs
+            "\"minecraft:trim_templates\"",     // tconstruct:trim_templates
+        ];
+        let mut files = Vec::new();
+        json_files(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data"), &mut files);
+        let bad: Vec<String> = files
+            .iter()
+            .flat_map(|f| {
+                let text = std::fs::read_to_string(f).unwrap_or_default();
+                GONE.iter().filter(|g| text.contains(**g)).map(|g| format!("{}: {g}", f.display())).collect::<Vec<_>>()
+            })
+            .collect();
+        assert!(bad.is_empty(), "ids 26.3 doesn't have: {bad:?}");
+    }
+
+    /// Every item a `minecraft:*` recipe names (the engine reads these) is a 26.3 item or this mod's. Needs vanilla's
+    /// item list from `prepare` (`SUNRISE_VANILLA_ITEMS`, default the shared export); skipped without it.
+    #[test]
+    fn vanilla_recipes_name_known_items() {
+        let list = std::env::var("SUNRISE_VANILLA_ITEMS").unwrap_or_else(|_| "Z:/AE2Converter-build/shared-res/26.3/items.json".into());
+        let Ok(text) = std::fs::read_to_string(&list) else {
+            eprintln!("skipped: no {list}");
+            return;
+        };
+        let vanilla: mod_api::serde_json::Map<String, mod_api::serde_json::Value> = mod_api::serde_json::from_str(&text).expect("items.json");
+        let mut known = declared();
+        known.extend(vanilla.keys().cloned());
+        known.extend(super::data::tool_item_ids(&super::data::table().json));
+        known.extend(super::data::PARTS.iter().map(|(p, _)| (*p).to_owned()));
+        fn walk(v: &mod_api::serde_json::Value, key: &str, out: &mut Vec<String>) {
+            match v {
+                mod_api::serde_json::Value::Object(m) => {
+                    for (k, x) in m {
+                        // Component values (`tconstruct:materials`) are not items.
+                        if k != "components" {
+                            walk(x, k, out);
+                        }
+                    }
+                }
+                mod_api::serde_json::Value::Array(a) => a.iter().for_each(|x| walk(x, key, out)),
+                mod_api::serde_json::Value::String(s) if !["type", "group", "category"].contains(&key) && s.contains(':') && !s.starts_with('#') => out.push(s.clone()),
+                _ => {}
+            }
+        }
+        let mut files = Vec::new();
+        for ns in std::fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data")).expect("data").flatten() {
+            json_files(&ns.path().join("recipe"), &mut files);
+        }
+        let mut bad = Vec::new();
+        for f in files {
+            let doc: mod_api::serde_json::Value = mod_api::serde_json::from_str(&std::fs::read_to_string(&f).expect("recipe")).expect("recipe json");
+            if !doc["type"].as_str().is_some_and(|t| t.starts_with("minecraft:")) {
+                continue;
+            }
+            let mut ids = Vec::new();
+            walk(&doc, "", &mut ids);
+            bad.extend(ids.into_iter().filter(|i| !known.contains(i)).map(|i| format!("{}: {i}", f.display())));
+        }
+        assert!(bad.is_empty(), "vanilla recipes name unknown items: {bad:?}");
+    }
+
     /// Every item has a guide page, as AE2's do, and every page names only real items.
     #[test]
     fn every_item_has_a_guide_page() {

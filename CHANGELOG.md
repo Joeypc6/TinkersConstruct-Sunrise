@@ -13,6 +13,12 @@
 - Vanilla damage tags such as `minecraft:is_fire`, `is_projectile` and `bypasses_armor` are no longer dropped
   while Tinkers is installed. Tinkers' entries in damage tags are now optional, so a Tinkers damage type the
   tags can't see (sunrise#6120) leaves out only itself, not the whole tag.
+- Recipes use the item names 26.3 has: iron chain (the four hanging signs, which stopped the game from loading on
+  this build, the iron chain melting recipe, ballista, grapple and sweeping edge), turtle scute and mud. Harmonious
+  takes any music disc and smithing templates melt again, through Tinkers' own tags, since 26.3 dropped the
+  vanilla ones.
+- Entity tags no longer fail over entities the port doesn't have yet (fishing bobber, thrown tools, Tinkers'
+  arrow), and the sky slime and clay island biome tags keep whichever of their vanilla biome tags bind.
 - Fixed a crash at world load on the new build: the slimy chestplate's tank was registered under the wrong item id.
 
 ## 3.12.3

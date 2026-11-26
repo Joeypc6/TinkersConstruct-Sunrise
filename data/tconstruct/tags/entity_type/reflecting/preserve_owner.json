@@ -1,7 +1,10 @@
 {
  "values": [
   "minecraft:fishing_bobber",
-  "tconstruct:fishing_bobber",
+  {
+   "id": "tconstruct:fishing_bobber",
+   "required": false
+  },
   {
    "id": "#c:reflecting/preserve_owner",
    "required": false

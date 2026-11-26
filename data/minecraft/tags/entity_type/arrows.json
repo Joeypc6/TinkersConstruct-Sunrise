@@ -1,5 +1,8 @@
 {
  "values": [
-  "tconstruct:arrow"
+  {
+   "id": "tconstruct:arrow",
+   "required": false
+  }
  ]
 }
