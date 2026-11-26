@@ -39,6 +39,10 @@ Updated 2026-11-26 by the Tinkers session.
   with `start_riding`.
 - **Bucketing:** Java's `getPlayerPOVHitResult(.., Fluid.SOURCE_ONLY)` is now one `clip` with
   `ClipFluid::SourceOnly` (sunrise#4630, in ba1f24e). It replaces the 0.1-block march.
+- **Load crash (found in the shared game):** the tool tank capability named the tool definition id
+  `tconstruct:slime_chestplate`, not the item `slimy_chestplate`. On ba1f24e an unknown item id stops the game at
+  world load. Fixed with `data::tool_item_ids`. A new lib test checks every registered item id against the mod's
+  item, block and fluid-bucket files (16 tests now).
 - **Clippy:** fixed a constant `n.min(1).max(1)` (lint error) in `containers.rs`.
 
 ## Not done / next
@@ -53,3 +57,4 @@ Updated 2026-11-26 by the Tinkers session.
    - #5174 slime templates
    - #5175 block-entity item tint
    - #1189, #1190, #5433 mod fluid behaviour and fog
+   - Retextured casting table and basin: sunrise#5951 (item), #961 / #1350 (placed block)
