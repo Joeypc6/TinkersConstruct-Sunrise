@@ -199,10 +199,111 @@ fn apply(host: &mut dyn ServerHost, effect: &Value, level: f32, attacker: Living
             let amp = effect["level"].as_i64().unwrap_or(1) as i32 - 1;
             let living = LivingRef::new(target);
             if effect["action"].as_str() == Some("remove") {
-                return false;
+                // MobEffectFluidEffect with TimeAction.REMOVE: takes the effect off.
+                return md::effect_key(&*host, id).or_else(|| crate::gadgets::effect(id)).is_some_and(|k| living.remove_effect(host, k));
             }
             md::give_effect(host, living, id, time, amp);
             time > 0
+        }
+        // AddBreathFluidEffect: air + round(amount x level), held between -20 and the maximum (300).
+        "tconstruct:add_breath" => {
+            let amount = effect["amount"].as_i64().unwrap_or(0) as f32;
+            let Some(nbt) = target.nbt(host) else { return false };
+            if host.living(target).is_none() {
+                return false;
+            }
+            let air = crate::smeltery::util::gi(&nbt, "Air", 300);
+            let next = (air + (amount * level).round() as i32).clamp(-20, 300);
+            let mut c = Compound::new();
+            c.insert(js("Air"), Tag::Short(next as i16));
+            target.merge_nbt(host, c)
+        }
+        // FreezeFluidEffect: ADD sets the frozen ticks to max(now, the 140 needed to freeze) + round(time x level)
+        // and puts the fire out; SET raises them to time x level. Entities in `#freeze_immune_entity_types` can't
+        // freeze (Entity.canFreeze).
+        "tconstruct:freeze" => {
+            let kind = target.kind(&*host).and_then(|k| k.id(&*host)).as_deref().unwrap_or("").to_owned();
+            if host.entity_type_in_tag(&kind, "minecraft:freeze_immune_entity_types") {
+                return false;
+            }
+            let time = effect["time"].as_f64().unwrap_or(0.0) as f32 * level;
+            let now = target.ticks_frozen(&*host).unwrap_or(0);
+            if effect["action"].as_str() == Some("set") {
+                let want = time.round() as i32;
+                if now >= want {
+                    return false;
+                }
+                return target.set_ticks_frozen(host, want);
+            }
+            let ok = target.set_ticks_frozen(host, now.max(140) + time.round() as i32);
+            let _ = target.clear_fire(host);
+            ok
+        }
+        // AwardStatFluidEffect: a player gets round(amount x level) of a custom stat.
+        "tconstruct:award_stat" => {
+            let Some(stat) = effect["stat"].as_str() else { return false };
+            let Some(uuid) = target.uuid(host) else { return false };
+            let Some(p) = host.player(uuid) else { return false };
+            let n = (effect["amount"].as_f64().unwrap_or(0.0) as f32 * level).round() as i32;
+            n > 0 && p.award_stat(host, StatType::Custom, stat, n)
+        }
+        // DropItemFluidEffect: drops the item at the target (ModifierUtil.dropItem), only at a full level.
+        "tconstruct:drop_item" => {
+            let (id, count) = match &effect["item"] {
+                Value::String(s) => (s.clone(), 1),
+                o => (o["item"].as_str().or_else(|| o["id"].as_str()).unwrap_or_default().to_owned(), o["count"].as_i64().unwrap_or(1) as i32),
+            };
+            if level < 1.0 || id.is_empty() {
+                return false;
+            }
+            let Some(stack) = new_stack(&id, count.max(1) as u32) else { return false };
+            matches!(target.spawn_at_location(host, stack, 0.0), Ok(Some(_)))
+        }
+        // ExplosionFluidEffect: a CustomExplosion at the target, radius = the leveling value (at least 0.5), its
+        // own damage and knockback, the attacker's (mob_)explosion damage type, melee or ranged. Flat values only
+        // act at a full level. The game's blast breaks blocks and pushes; the damage is Tinkers' own (each living
+        // entity within the blast's reach takes `damage` x its closeness), as Sunrise's calculator has no amount.
+        "tconstruct:explosion" => {
+            let lv = |k: &str| -> (f32, bool) {
+                let v = &effect[k];
+                let flat = v["flat"].as_f64().unwrap_or(0.0) as f32;
+                let each = v["each_level"].as_f64().unwrap_or(0.0) as f32;
+                (flat + each * level, each == 0.0)
+            };
+            let (radius, rf) = lv("radius");
+            let (damage, df) = lv("damage");
+            let (knockback, kf) = lv("knockback");
+            if (rf && df && kf && level < 1.0) || radius < 0.5 {
+                return false;
+            }
+            let (Some(at), Some(lvl)) = (target.position(&*host), crate::compat::here(&*host)) else { return false };
+            let ranged = PUSH_DIR.with(|d| d.get()).is_some();
+            let ty = if ranged { "tconstruct:mob_explosion_ranged" } else { "tconstruct:mob_explosion_melee" };
+            let interaction = match effect["block_interaction"].as_str() {
+                Some("keep") => ExplosionInteraction::None,
+                Some("destroy") => ExplosionInteraction::Tnt,
+                _ => ExplosionInteraction::Block,
+            };
+            let settings = ExplosionSettings {
+                damage_type: Some(ty.to_owned()),
+                calculator: Some(ExplosionCalculator { explodes_blocks: interaction != ExplosionInteraction::None, damages_entities: false, knockback_multiplier: Some(knockback), immune_blocks: None }),
+                ..ExplosionSettings::default()
+            };
+            let fire = effect["place_fire"].as_bool().unwrap_or(false);
+            let ok = lvl.explode(host, Some(attacker.entity()), at, radius, fire, interaction, settings).is_ok();
+            if damage > 0.0 {
+                let reach = f64::from(radius) * 2.0;
+                let near = entities_in(&*host, lvl, [at[0] - reach, at[1] - reach, at[2] - reach], [at[0] + reach, at[1] + reach, at[2] + reach]).unwrap_or_default();
+                for e in near {
+                    let Some(p) = e.position(&*host) else { continue };
+                    let d = ((p[0] - at[0]).powi(2) + (p[1] - at[1]).powi(2) + (p[2] - at[2]).powi(2)).sqrt() / reach;
+                    if d <= 1.0 && host.living(e).is_some() {
+                        let _ = e.hurt(host, ty, damage * (1.0 - d as f32), Some(attacker.entity()), Some(attacker.entity()));
+                    }
+                }
+            }
+            tlog(&format!("fluid explosion r{radius} d{damage} k{knockback}: {ok}"));
+            ok
         }
         // RestoreHungerFluidEffect: a player who can eat (`canEat(canAlwaysEat)`) eats hunger x level, the saturation
         // modifier as is (FoodData.eat).
