@@ -73,8 +73,7 @@ pub(crate) fn register(r: &mut dyn Registrar) {
     }
     let _ = modifier::EFFECT_KEYS.set(modifier::EFFECTS.iter().map(|e| (*e, r.effect_key(e))).collect());
     let t: &mod_api::serde_json::Value = &data::table().json;
-    // TinkerTools: the definition `slime_chestplate` is the item `slimy_chestplate`'s.
-    let tools: Vec<String> = t["tool_definitions"].as_object().map(|o| o.keys().map(|k| if k == "tconstruct:slime_chestplate" { "tconstruct:slimy_chestplate".to_owned() } else { k.clone() }).collect()).unwrap_or_default();
+    let tools = data::tool_item_ids(t);
     for item in tools.iter().map(String::as_str).chain(data::PARTS.iter().map(|(p, _)| *p)).chain([modrecipe::MODIFIER_CRYSTAL]) {
         let k = r.item_key(item);
         r.item_part(k, Tools);
@@ -338,5 +337,51 @@ impl ItemPart for Tools {
     /// which would destroy it at its max damage, is refused.
     fn damage_item(&self, _host: &mut dyn ServerHost, event: &mut DamageItemEvent<'_>) -> Flow {
         if tool::tool_initialized(event.stack) { Flow::Cancel } else { Flow::Continue }
+    }
+}
+
+#[cfg(test)]
+mod item_id_tests {
+    use std::collections::HashSet;
+
+    /// The items this mod declares: its item and block files, and its fluids' buckets.
+    fn declared() -> HashSet<String> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/tconstruct/sunrise");
+        let mut out = HashSet::new();
+        for dir in ["item", "block"] {
+            for e in std::fs::read_dir(root.join(dir)).expect("the mod's content folder") {
+                let name = e.expect("an entry").file_name().to_string_lossy().into_owned();
+                if let Some(id) = name.strip_suffix(".json") {
+                    out.insert(format!("tconstruct:{id}"));
+                }
+            }
+        }
+        // A fluid with `"world": {"bucket": true}` declares its `<fluid>_bucket` item.
+        for e in std::fs::read_dir(root.join("fluid")).expect("the mod's fluid folder") {
+            let path = e.expect("an entry").path();
+            let doc: mod_api::serde_json::Value = mod_api::serde_json::from_str(&std::fs::read_to_string(&path).expect("a fluid file")).expect("fluid json");
+            if doc["world"]["bucket"].as_bool() == Some(true)
+                && let Some(stem) = path.file_stem()
+            {
+                out.insert(format!("tconstruct:{}_bucket", stem.to_string_lossy()));
+            }
+        }
+        out
+    }
+
+    /// Since Sunrise Dev ba1f24e an item key or item capability naming an unknown item stops the game at world load
+    /// ("mod tconstruct requested unknown item tconstruct:slime_chestplate").
+    #[test]
+    fn every_registered_item_id_is_declared() {
+        let known = declared();
+        let mut asked: Vec<String> = super::data::tool_item_ids(&super::data::table().json);
+        asked.extend(super::data::PARTS.iter().map(|(p, _)| (*p).to_owned()));
+        asked.push(super::modrecipe::MODIFIER_CRYSTAL.to_owned());
+        asked.extend(crate::fluids::table().buckets.values().cloned());
+        asked.extend([crate::smeltery::MELTER, crate::smeltery::HEATER, crate::smeltery::containers::COPPER_CAN].map(str::to_owned));
+        asked.extend(crate::smeltery::TANKS.iter().map(|(b, _)| (*b).to_owned()));
+        asked.extend(crate::smeltery::LANTERNS.iter().map(|b| (*b).to_owned()));
+        let missing: Vec<&String> = asked.iter().filter(|id| !id.starts_with("minecraft:") && !known.contains(*id)).collect();
+        assert!(missing.is_empty(), "registered but not declared: {missing:?}");
     }
 }

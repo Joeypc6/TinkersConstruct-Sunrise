@@ -997,3 +997,11 @@ pub(crate) fn tooling(host: &dyn Host) -> Arc<Tooling> {
     *TOOLING.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, out.clone()));
     out
 }
+
+/// The items of the tool definitions (TinkerTools: the definition `slime_chestplate` is the item `slimy_chestplate`'s).
+pub(crate) fn tool_item_ids(t: &Value) -> Vec<String> {
+    t["tool_definitions"]
+        .as_object()
+        .map(|o| o.keys().map(|k| if k == "tconstruct:slime_chestplate" { "tconstruct:slimy_chestplate".to_owned() } else { k.clone() }).collect())
+        .unwrap_or_default()
+}

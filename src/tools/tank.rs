@@ -125,7 +125,8 @@ impl ResourceHandler<FluidResource> for ToolTank {
 }
 
 pub(crate) fn register(r: &mut dyn Registrar) {
-    let ids: Vec<String> = super::data::table().json["tool_definitions"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+    // Item ids, not definition ids: since Dev ba1f24e an unknown item here stops the game at world load.
+    let ids = super::data::tool_item_ids(&super::data::table().json);
     for id in ids {
         let id: &'static str = Box::leak(id.into_boxed_str());
         r.item_capability_before_game(&ITEM_FLUIDS, id, |_, place: &ItemPlace| Some(Box::new(ToolTank { place: place.clone() }) as Box<dyn ResourceHandler<FluidResource>>));
