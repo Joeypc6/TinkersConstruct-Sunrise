@@ -1,11 +1,11 @@
 //! The screens: MelterScreen (GuiTankModule, GuiFuelModule, GuiMeltingModule) and the heater's
 //! BackgroundContainerScreen, drawn from the menu's data slots and the client's copy of the melter (its tank, its
-//! inputs' ids) and of the block below (a heater, or a fuel tank and its fluid); and Mantle's fluid tooltips
-//! (FluidTooltipHandler with the fluids' unit lists).
+//! inputs' ids) and of the block below (a heater, or a fuel tank and its fluid); the tank and fuel parts the
+//! alloyer's screen shares (`alloyer`); and Mantle's fluid tooltips (FluidTooltipHandler with the fluids' unit lists).
 
 use super::melter::{HEATER_SLOT, INPUTS};
 use super::util::*;
-use super::{HEATER, MELTER, MELTER_CAPACITY, tank_capacity};
+use super::{ALLOYER, HEATER, MELTER, MELTER_CAPACITY, tank_capacity};
 use crate::fluids;
 use mod_api::client::hud_layout::Blend;
 use mod_api::*;
@@ -28,25 +28,30 @@ pub(crate) fn clicked(pos: Pos) {
     *CLICKED.lock().unwrap_or_else(|e| e.into_inner()) = Some(pos);
 }
 
-fn clicked_pos() -> Option<Pos> {
+pub(crate) fn clicked_pos() -> Option<Pos> {
     *CLICKED.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The screen's layout. The melter's slot 3 (the heater's) is there only over a heater, as MelterContainerMenu adds
-/// it: for the melter the server is opening (`opening`), else the one the menu opened for (`pos`) or, with none, the
-/// one the client clicked.
+/// The screen's layout. The melter's slot 3 and the alloyer's slot 0 (the heater's) are there only over a heater, as
+/// MelterContainerMenu and AlloyerContainerMenu add it: for the controller the server is opening (`opening`), else the
+/// one the menu opened for (`pos`) or, with none, the one the client clicked.
 pub(crate) fn layout(host: &dyn Host, block: &str, pos: Option<Pos>) -> Option<MenuScreenLayout> {
     let heater = || match super::melter::with_rt(|r| r.opening.map(|_| r.opening_heater)) {
         Some(h) => h,
         None => pos.or_else(clicked_pos).and_then(|p| here(host).map(|l| block_id(host, l, below(p)) == HEATER)).unwrap_or(true),
     };
-    layout_for(block, block == MELTER && heater())
+    layout_for(block, (block == MELTER || block == ALLOYER) && heater())
 }
 
 /// The layout of `block`'s screen, the melter's with its heater slot when `heater`.
 pub(crate) fn layout_for(block: &str, heater: bool) -> Option<MenuScreenLayout> {
     if block == MELTER {
         let slots = (0..=HEATER_SLOT).map(|i| (i < INPUTS || heater).then_some(crate::slot_at(MELTER_SLOTS[i]))).collect();
+        return Some(MenuScreenLayout { width: 176.0, height: 166.0, slots, inventory_y: 84.0, inventory_x: 8.0, own_labels: true, own_background: true, ..MenuScreenLayout::default() });
+    }
+    if block == ALLOYER {
+        // AlloyerContainerMenu: the heater's slot at 151, 32 (SmartItemHandlerSlot), the inventory at 8, 84.
+        let slots = vec![heater.then_some(crate::slot_at(super::alloyer::SLOT_POS))];
         return Some(MenuScreenLayout { width: 176.0, height: 166.0, slots, inventory_y: 84.0, inventory_x: 8.0, own_labels: true, own_background: true, ..MenuScreenLayout::default() });
     }
     if block == HEATER {
@@ -74,23 +79,31 @@ pub(crate) struct Shown {
     fuel_tank: Option<(Tank, i32)>,
 }
 
-fn shown(host: &dyn ClientHost) -> Shown {
+/// What the client knows of the block below a controller at `pos`: whether it is a heater, else a fuel tank's
+/// contents and capacity.
+pub(crate) fn fuel_below(host: &dyn ClientHost, pos: Option<Pos>) -> (bool, Option<(Tank, i32)>) {
     let level = here(host);
-    let pos = clicked_pos();
     let data = |p: Pos| level.and_then(|l| host.block_entity(l, p)).and_then(|e| e.data(host));
-    let melter = pos.and_then(data);
     let below_pos = pos.map(below);
     let below_block = match (level, below_pos) {
         (Some(l), Some(b)) => block_id(host, l, b),
         _ => String::new(),
     };
     let fuel_tank = below_pos
-        .and_then(|b| tank_capacity(&below_block).filter(|_| below_block != MELTER).map(|c| (b, c)))
+        .and_then(|b| tank_capacity(&below_block).filter(|_| below_block != MELTER && below_block != ALLOYER).map(|c| (b, c)))
         .and_then(|(b, c)| data(b).map(|d| (tank_of(&d), c)));
+    (below_block == HEATER, fuel_tank)
+}
+
+fn shown(host: &dyn ClientHost) -> Shown {
+    let level = here(host);
+    let pos = clicked_pos();
+    let melter = pos.and_then(|p| level.and_then(|l| host.block_entity(l, p)).and_then(|e| e.data(host)));
+    let (heater, fuel_tank) = fuel_below(host, pos);
     Shown {
         tank: melter.as_ref().map_or((None, 0), tank_of),
         inputs: melter.as_ref().map_or_else(|| vec![String::new(); INPUTS], |d| get_strings(d, "hz_items", INPUTS)),
-        heater: below_block == HEATER,
+        heater,
         fuel_tank,
     }
 }
@@ -162,7 +175,70 @@ pub(crate) fn fluid_tank(draw: &mut dyn DrawContext, o: [f32; 2], fluid: &str, a
     }
 }
 
+/// GuiFuelModule.draw with the screens' frame (MelterScreen, AlloyerScreen: the heater's slot or the fuel tank's
+/// gauge, the same places in both textures): the fire, and the fuel tank's fluid.
+pub(crate) fn fuel_draw(draw: &mut dyn DrawContext, texture: &str, origin: [f32; 2], heater: bool, fuel: i32, quality: i32, fuel_tank: &Option<(Tank, i32)>) {
+    // The fuel's frame: the heater's slot, or the fuel tank's gauge.
+    if heater {
+        sprite(draw, texture, origin, [150.0, 31.0], [176.0, 52.0, 18.0, 36.0]);
+    } else {
+        sprite(draw, texture, origin, [152.0, 31.0], [194.0, 52.0, 14.0, 38.0]);
+    }
+    // The fire (drawScaledYUp: only what is past whole fires shows, so a full one shows none).
+    if fuel > 0 && quality > 0 {
+        let rest = (14 * i64::from(fuel) / i64::from(quality)) as i32 % 14;
+        if rest > 0 {
+            let off = (14 - rest) as f32;
+            sprite(draw, texture, origin, [152.0, 15.0 + off], [176.0, 136.0 + off, 14.0, rest as f32]);
+        }
+    }
+    if !heater
+        && let Some(((Some(fluid), amount), capacity)) = fuel_tank
+    {
+        fluid_tank(draw, origin, fluid, *amount, (*capacity).max(*amount), FUEL_RECT);
+    }
+}
+
+/// The hovered fluid's highlight (white, half see-through).
+fn highlight(draw: &mut dyn DrawContext, origin: [f32; 2], r: [i32; 4]) {
+    if r[2] > 0 && r[3] > 0 {
+        draw.fill([origin[0] + r[0] as f32, origin[1] + r[1] as f32, r[2] as f32, r[3] as f32], 0x80FF_FFFF);
+    }
+}
+
+/// GuiTankModule.highlightHoveredFluid: the tank's filled or empty part.
+pub(crate) fn tank_highlight(draw: &mut dyn DrawContext, origin: [f32; 2], r: [i32; 4], amount: i32, capacity: i32, at: [f32; 2]) {
+    let [tx, ty, tw, th] = r;
+    if capacity > 0 && hovered([tx - 1, ty - 1, tw + 2, th + 2], at) {
+        let filled = (i64::from(th) * i64::from(amount) / i64::from(capacity)).min(i64::from(th)) as i32;
+        let middle = ty + th - filled;
+        if at[1].floor() as i32 > middle {
+            highlight(draw, origin, [tx, middle, tw, filled]);
+        } else {
+            highlight(draw, origin, [tx, ty, tw, th - filled]);
+        }
+    }
+}
+
+/// GuiFuelModule.renderHighlight: the fuel tank's area, or the fire below the heater's slot.
+pub(crate) fn fuel_highlight(draw: &mut dyn DrawContext, origin: [f32; 2], heater: bool, at: [f32; 2]) {
+    let [fx, fy, fw, fh] = FUEL_RECT;
+    if hovered([fx - 1, fy - 1, fw + 2, fh + 2], at) {
+        if heater {
+            if at[1].floor() as i32 > fy + 18 {
+                highlight(draw, origin, [fx, fy + 18, fw, fh - 18]);
+            }
+        } else {
+            highlight(draw, origin, FUEL_RECT);
+        }
+    }
+}
+
 pub(crate) fn draw(host: &dyn ClientHost, block: &str, data: &[i32], draw: &mut dyn DrawContext, origin: [f32; 2]) {
+    if block == ALLOYER {
+        super::alloyer::draw(host, data, draw, origin);
+        return;
+    }
     if block == HEATER {
         sprite(draw, HEATER_TEXTURE, origin, [0.0, 0.0], [0.0, 0.0, 176.0, 133.0]);
         // BackgroundContainerScreen: the title centred, the inventory's label at height - 94.
@@ -179,25 +255,7 @@ pub(crate) fn draw(host: &dyn ClientHost, block: &str, data: &[i32], draw: &mut 
     let d = |i| data_at(data, i);
     let (fuel, quality, temperature) = (d(0), d(1), d(2));
     sprite(draw, MELTER_TEXTURE, origin, [0.0, 0.0], [0.0, 0.0, 176.0, 166.0]);
-    // The fuel's frame: the heater's slot, or the fuel tank's gauge.
-    if s.heater {
-        sprite(draw, MELTER_TEXTURE, origin, [150.0, 31.0], [176.0, 52.0, 18.0, 36.0]);
-    } else {
-        sprite(draw, MELTER_TEXTURE, origin, [152.0, 31.0], [194.0, 52.0, 14.0, 38.0]);
-    }
-    // The fire (drawScaledYUp: only what is past whole fires shows, so a full one shows none).
-    if fuel > 0 && quality > 0 {
-        let rest = (14 * i64::from(fuel) / i64::from(quality)) as i32 % 14;
-        if rest > 0 {
-            let off = (14 - rest) as f32;
-            sprite(draw, MELTER_TEXTURE, origin, [152.0, 15.0 + off], [176.0, 136.0 + off, 14.0, rest as f32]);
-        }
-    }
-    if !s.heater
-        && let Some(((Some(fluid), amount), capacity)) = &s.fuel_tank
-    {
-        fluid_tank(draw, origin, fluid, *amount, (*capacity).max(*amount), FUEL_RECT);
-    }
+    fuel_draw(draw, MELTER_TEXTURE, origin, s.heater, fuel, quality, &s.fuel_tank);
     if let Some(f) = &s.tank.0 {
         fluid_tank(draw, origin, f, s.tank.1, MELTER_CAPACITY, TANK_RECT);
     }
@@ -205,31 +263,8 @@ pub(crate) fn draw(host: &dyn ClientHost, block: &str, data: &[i32], draw: &mut 
     draw.text(&lang(host, "container.inventory", "Inventory"), [origin[0] + 8.0, origin[1] + 72.0], GRAY, false);
     // The hovered fluid's highlight (white, half see-through): the tank's filled or empty part, the fuel's area.
     let at = mouse();
-    let highlight = |draw: &mut dyn DrawContext, r: [i32; 4]| {
-        if r[2] > 0 && r[3] > 0 {
-            draw.fill([origin[0] + r[0] as f32, origin[1] + r[1] as f32, r[2] as f32, r[3] as f32], 0x80FF_FFFF);
-        }
-    };
-    let [tx, ty, tw, th] = TANK_RECT;
-    if hovered([tx - 1, ty - 1, tw + 2, th + 2], at) {
-        let filled = (i64::from(th) * i64::from(s.tank.1) / i64::from(MELTER_CAPACITY)) as i32;
-        let middle = ty + th - filled;
-        if at[1].floor() as i32 > middle {
-            highlight(draw, [tx, middle, tw, filled]);
-        } else {
-            highlight(draw, [tx, ty, tw, th - filled]);
-        }
-    }
-    let [fx, fy, fw, fh] = FUEL_RECT;
-    if hovered([fx - 1, fy - 1, fw + 2, fh + 2], at) {
-        if s.heater {
-            if at[1].floor() as i32 > fy + 18 {
-                highlight(draw, [fx, fy + 18, fw, fh - 18]);
-            }
-        } else {
-            highlight(draw, FUEL_RECT);
-        }
-    }
+    tank_highlight(draw, origin, TANK_RECT, s.tank.1, MELTER_CAPACITY, at);
+    fuel_highlight(draw, origin, s.heater, at);
     // The tank's scale.
     sprite(draw, MELTER_TEXTURE, origin, [90.0, 16.0], [176.0, 0.0, 52.0, 52.0]);
     // The heat bars beside each input that holds an item (GuiMeltingModule.drawHeatBars, drawProgressUp).
@@ -266,7 +301,10 @@ pub(crate) fn mouse() -> [f32; 2] {
 }
 
 /// ClickableTankModule.tryClick: the mouse button, plus 2 for the fuel's tank.
-pub(crate) fn click(_host: &dyn ClientHost, block: &str, at: [f32; 2], right: bool) -> Option<i32> {
+pub(crate) fn click(host: &dyn ClientHost, block: &str, at: [f32; 2], right: bool) -> Option<i32> {
+    if block == ALLOYER {
+        return super::alloyer::click(host, at, right);
+    }
     if block != MELTER {
         return None;
     }
@@ -368,42 +406,54 @@ pub(crate) fn fluid_lines(host: &dyn ClientHost, fluid: &str, amount: i32, shift
     lines
 }
 
+/// GuiTankModule.renderTooltip over `r`: over the fluid, the fluid; above it, the capacity and the room in the
+/// `format` list's units (the menu's TOOLTIP_FORMAT), then buckets; with Shift, buckets. False when not hovered.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tank_tooltip(host: &dyn ClientHost, r: [i32; 4], tank: &Tank, capacity: i32, format: &str, at: [f32; 2], shift: bool, lines: &mut Vec<String>) -> bool {
+    let [tx, ty, tw, th] = r;
+    if !hovered([tx - 1, ty - 1, tw + 2, th + 2], at) {
+        return false;
+    }
+    let filled = if capacity > 0 { (i64::from(th) * i64::from(tank.1) / i64::from(capacity)).min(i64::from(th)) as i32 } else { 0 };
+    if let (Some(fluid), true) = (&tank.0, at[1].floor() as i32 > ty + th - filled) {
+        lines.extend(fluid_lines(host, fluid, tank.1, shift, true));
+    } else {
+        let formatter = |amount: i32, out: &mut Vec<String>| {
+            if shift {
+                bucket_lines(host, amount, out);
+            } else {
+                let named = units().named.get(format).map_or(&[][..], Vec::as_slice);
+                let rest = unit_lines(host, named, amount, out);
+                bucket_lines(host, rest, out);
+            }
+        };
+        lines.push(lang(host, "gui.tconstruct.melting.capacity", "Capacity:"));
+        formatter(capacity, &mut *lines);
+        if tank.1 != capacity {
+            lines.push(lang(host, "gui.tconstruct.melting.available", "Free:"));
+            formatter(capacity - tank.1, &mut *lines);
+        }
+        if !shift {
+            shift_hint(host, lines);
+        }
+    }
+    true
+}
+
 pub(crate) fn tooltip(host: &dyn ClientHost, block: &str, data: &[i32], at: [f32; 2], lines: &mut Vec<String>) {
     *MOUSE.lock().unwrap_or_else(|e| e.into_inner()) = at;
+    if block == ALLOYER {
+        super::alloyer::tooltip(host, data, at, lines);
+        return;
+    }
     if block != MELTER {
         return;
     }
     let s = shown(host);
     let shift = shift_down(host);
     let d = |i| data_at(data, i);
-    // GuiTankModule.renderTooltip: over the fluid, the fluid; above it, the capacity and the room in ingots.
-    let [tx, ty, tw, th] = TANK_RECT;
-    if hovered([tx - 1, ty - 1, tw + 2, th + 2], at) {
-        let filled = (i64::from(th) * i64::from(s.tank.1) / i64::from(MELTER_CAPACITY)) as i32;
-        if let (Some(fluid), true) = (&s.tank.0, at[1].floor() as i32 > ty + th - filled) {
-            lines.extend(fluid_lines(host, fluid, s.tank.1, shift, true));
-        } else {
-            // MelterContainerMenu.TOOLTIP_FORMAT: the `tconstruct:melter` list (ingots), then buckets; with Shift,
-            // buckets.
-            let formatter = |amount: i32, out: &mut Vec<String>| {
-                if shift {
-                    bucket_lines(host, amount, out);
-                } else {
-                    let named = units().named.get("tconstruct:melter").map_or(&[][..], Vec::as_slice);
-                    let rest = unit_lines(host, named, amount, out);
-                    bucket_lines(host, rest, out);
-                }
-            };
-            lines.push(lang(host, "gui.tconstruct.melting.capacity", "Capacity:"));
-            formatter(MELTER_CAPACITY, &mut *lines);
-            if s.tank.1 != MELTER_CAPACITY {
-                lines.push(lang(host, "gui.tconstruct.melting.available", "Free:"));
-                formatter(MELTER_CAPACITY - s.tank.1, &mut *lines);
-            }
-            if !shift {
-                shift_hint(host, lines);
-            }
-        }
+    // GuiTankModule.renderTooltip, MelterContainerMenu.TOOLTIP_FORMAT: the `tconstruct:melter` list (ingots).
+    if tank_tooltip(host, TANK_RECT, &s.tank, MELTER_CAPACITY, "tconstruct:melter", at, shift, lines) {
         return;
     }
     // GuiMeltingModule.drawHeatTooltips: why an input doesn't melt.
@@ -425,14 +475,18 @@ pub(crate) fn tooltip(host: &dyn ClientHost, block: &str, data: &[i32], at: [f32
         }
         return;
     }
-    // GuiFuelModule.addTooltip.
+    fuel_tooltip(host, s.heater, &s.fuel_tank, d(2), at, shift, lines);
+}
+
+/// GuiFuelModule.addTooltip: the fuel tank's fluid and its temperature, or the heater's solid fuel.
+pub(crate) fn fuel_tooltip(host: &dyn ClientHost, heater: bool, fuel_tank: &Option<(Tank, i32)>, temperature: i32, at: [f32; 2], shift: bool, lines: &mut Vec<String>) {
     let [fx, fy, fw, fh] = FUEL_RECT;
     if !hovered([fx - 1, fy - 1, fw + 2, fh + 2], at) {
         return;
     }
     let temperature_line = |t: i32| format!("§7§o{}", lang(host, "gui.tconstruct.melting.fuel.temperature", "Temperature: %s°C").replacen("%s", &t.to_string(), 1));
-    if !s.heater {
-        match &s.fuel_tank {
+    if !heater {
+        match fuel_tank {
             Some(((Some(fluid), amount), _)) => {
                 let mut tip = fluid_lines(host, fluid, *amount, shift, true);
                 let all = super::recipes::recipes(host);
@@ -446,7 +500,7 @@ pub(crate) fn tooltip(host: &dyn ClientHost, block: &str, data: &[i32], at: [f32
             _ => lines.push(lang(host, "gui.tconstruct.melting.fuel.empty", "No fuel found")),
         }
     } else if at[1].floor() as i32 > fy + 18 {
-        let t = d(2);
+        let t = temperature;
         if t > 0 {
             lines.push(lang(host, "gui.tconstruct.melting.fuel.solid", "Solid fuel"));
             lines.push(temperature_line(t));

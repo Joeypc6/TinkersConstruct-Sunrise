@@ -494,11 +494,11 @@ impl Hooks for Mod {
 }
 
 /// The slots and tanks of every Tinkers block with a block entity, declared once (Sunrise's `block_container` and
-/// `block_fluids`; the fork asked per block at run time): the melter and heater, the tanks and lanterns, the casting
+/// `block_fluids`; the fork asked per block at run time): the melter, heater and alloyer, the tanks and lanterns, the casting
 /// tables, basins and tank, the smeltery and foundry controllers and ducts, and the stations.
 fn declare_storage(r: &mut dyn Registrar) {
     use smeltery::{casting, structure};
-    let blocks = [smeltery::MELTER, smeltery::HEATER, casting::CASTING_TANK, structure::SMELTERY, structure::FOUNDRY]
+    let blocks = [smeltery::MELTER, smeltery::HEATER, smeltery::ALLOYER, casting::CASTING_TANK, structure::SMELTERY, structure::FOUNDRY]
         .into_iter()
         .chain(smeltery::TANKS.iter().map(|(b, _)| *b))
         .chain(smeltery::LANTERNS)

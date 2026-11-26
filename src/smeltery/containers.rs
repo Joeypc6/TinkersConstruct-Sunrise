@@ -331,7 +331,7 @@ pub(crate) fn with_item_tank(stack: &ItemStack, fluid: Option<&str>, amount: i32
 
 /// The capacity of a tank's or lantern's item (TankItemFluidHandler: its block's).
 pub(crate) fn tank_item_capacity(item: &str) -> Option<i32> {
-    tank_capacity(item).filter(|_| item != super::MELTER)
+    tank_capacity(item).filter(|_| item != super::MELTER && item != super::ALLOYER)
 }
 
 pub(crate) struct TankItem {
@@ -967,7 +967,7 @@ pub(crate) fn tooltip(host: &dyn ClientHost, stack: &ItemStack, lines: &mut Vec<
         return;
     }
     let block = id;
-    if tank_item_capacity(block).is_none() && block != super::MELTER && block != super::HEATER {
+    if tank_item_capacity(block).is_none() && block != super::MELTER && block != super::HEATER && block != super::ALLOYER {
         return;
     }
     match item_tank(stack).filter(|_| tank_item_capacity(block).is_some()) {

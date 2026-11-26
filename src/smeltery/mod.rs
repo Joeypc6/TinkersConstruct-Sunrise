@@ -16,6 +16,7 @@
 //! - per-state light from the blocks' `state_light` (13 while `active`), facing and `in_structure` from
 //!   `state_for_placement` and `update_shape`, comparators from `analog_output`.
 
+pub(crate) mod alloyer;
 pub(crate) mod casting;
 pub(crate) mod casting_recipes;
 pub(crate) mod casting_render;
@@ -46,6 +47,13 @@ pub(crate) const HEATER_MENU: &str = "tconstruct:heater";
 pub(crate) const MELTER_TYPE: &str = "tconstruct:melter";
 pub(crate) const HEATER_TYPE: &str = "tconstruct:heater";
 pub(crate) const TANK_TYPE: &str = "tconstruct:tank";
+/// AlloyerBlock (TinkerSmeltery.scorchedAlloyer), its AlloyerBlockEntity (`tconstruct:alloyer`) and
+/// AlloyerContainerMenu (`tconstruct:alloyer`).
+pub(crate) const ALLOYER: &str = "tconstruct:scorched_alloyer";
+pub(crate) const ALLOYER_MENU: &str = "tconstruct:alloyer";
+pub(crate) const ALLOYER_TYPE: &str = "tconstruct:alloyer";
+/// AlloyerBlockEntity.TANK_CAPACITY: TankType.INGOT_TANK.getCapacity() (48 ingots).
+pub(crate) const ALLOYER_CAPACITY: i32 = 4320;
 /// MelterBlockEntity: FluidTankAnimated(FluidValues.INGOT * 24).
 pub(crate) const MELTER_CAPACITY: i32 = 2160;
 /// SearedTankBlock.TankType: the fuel tanks and gauges hold 4 buckets, the ingot ones 48 ingots.
@@ -74,11 +82,14 @@ pub(crate) const FUEL_TANKS: [&str; 9] = [
     "tconstruct:scorched_ingot_tank",
     "tconstruct:scorched_ingot_gauge",
 ];
-pub(crate) const HEATER_CONTROLLERS: [&str; 2] = [MELTER, "tconstruct:scorched_alloyer"];
+pub(crate) const HEATER_CONTROLLERS: [&str; 2] = [MELTER, ALLOYER];
 
 pub(crate) fn tank_capacity(block: &str) -> Option<i32> {
     if block == MELTER {
         return Some(MELTER_CAPACITY);
+    }
+    if block == ALLOYER {
+        return Some(ALLOYER_CAPACITY);
     }
     if LANTERNS.contains(&block) {
         return Some(LANTERN_CAPACITY);
@@ -99,7 +110,7 @@ pub(crate) struct Smeltery;
 
 pub(crate) fn register(r: &mut dyn Registrar) {
     let tanks: Vec<&str> = TANKS.iter().map(|(b, _)| *b).chain(LANTERNS.iter().copied()).collect();
-    for (ty, blocks) in [(MELTER_TYPE, vec![MELTER]), (HEATER_TYPE, vec![HEATER]), (TANK_TYPE, tanks)] {
+    for (ty, blocks) in [(MELTER_TYPE, vec![MELTER]), (HEATER_TYPE, vec![HEATER]), (TANK_TYPE, tanks), (ALLOYER_TYPE, vec![ALLOYER])] {
         // Server: the melter, heater and tanks all tick (see Smeltery's tick); client: the melter's and heater's looks.
         let key = r.block_entity_type(ty).blocks(&blocks).ticker_when(crate::compat::client_ticker(render::client_ticks)).build();
         r.block_entity_part(&key, Smeltery).expect("the smeltery's block entity types are native");
@@ -111,11 +122,11 @@ pub(crate) fn register(r: &mut dyn Registrar) {
         // The block entity part is the blocks' part too (`expand_block_entity_parts`).
         let _ = blocks;
     }
-    for item in [MELTER, HEATER, containers::COPPER_CAN].iter().chain(TANKS.iter().map(|(b, _)| b)).chain(LANTERNS.iter()) {
+    for item in [MELTER, HEATER, ALLOYER, containers::COPPER_CAN].iter().chain(TANKS.iter().map(|(b, _)| b)).chain(LANTERNS.iter()) {
         let k = r.item_key(item);
         r.item_part(k, Smeltery);
     }
-    for m in [MELTER_MENU, HEATER_MENU] {
+    for m in [MELTER_MENU, HEATER_MENU, ALLOYER_MENU] {
         r.menu_part(m, Smeltery);
         if let Err(e) = r.register_menu_screen(m, std::sync::Arc::new(menu_screen)) {
             util::tlog(&format!("{m}: no screen ({e})"));
@@ -148,6 +159,10 @@ pub(crate) fn block_entity_container(block: &str) -> Option<ModContainer> {
     }
     if block == HEATER {
         return Some(ModContainer { slots: 1, faces: std::array::from_fn(|_| vec![0]), inputs: vec![0], outputs: vec![0], insert_rules: Vec::new(), menu: Some(HEATER_MENU.to_owned()) });
+    }
+    if block == ALLOYER {
+        // AlloyerBlockEntity has no ITEM_HANDLER: its one slot is the heater's item lent to the menu (no face).
+        return Some(ModContainer { slots: 1, faces: std::array::from_fn(|_| Vec::new()), inputs: vec![0], outputs: vec![0], insert_rules: Vec::new(), menu: Some(ALLOYER_MENU.to_owned()) });
     }
     casting::block_entity_container(block).or_else(|| structure::block_entity_container(block))
 }
@@ -205,7 +220,7 @@ pub(crate) fn right_click_block(host: HostSide, event: &mut RightClickBlockEvent
         && let Some(level) = here(&*host)
     {
         let block = block_id(&*host, level, event.click.pos);
-        if block == MELTER || block == HEATER {
+        if block == MELTER || block == HEATER || block == ALLOYER {
             screen::clicked(event.click.pos);
         }
         casting::client_click(&*host, &block, event);
@@ -214,7 +229,7 @@ pub(crate) fn right_click_block(host: HostSide, event: &mut RightClickBlockEvent
         // placing its fluid) never runs: the client ends its click as used (the server's click still goes to the block,
         // whose `use_item_on` moves the fluid).
         let sneaking = host.local_player().and_then(|p| p.entity().is_shift_key_down(&*host)).unwrap_or(false);
-        if (block == MELTER || is_tank(&block))
+        if (block == MELTER || block == ALLOYER || is_tank(&block))
             && !sneaking
             && event.click.stack.is_some_and(|s| containers::maybe_container(&*host, s))
         {
@@ -249,17 +264,18 @@ pub(crate) fn client_tick(host: &mut dyn ClientHost) {
 
 pub(crate) fn level_tick(host: &mut dyn ServerHost) {
     melter::level_tick(host);
+    alloyer::level_tick(host);
     casting::level_tick(host);
     structure::level_tick(host);
 }
 
 // ---- Parts
 
-/// ControllerBlock.getStateForPlacement: facing the placer; `in_structure` from the block below (melter) or above
-/// (heater).
+/// ControllerBlock.getStateForPlacement: facing the placer; `in_structure` from the block below (melter, alloyer) or
+/// above (heater).
 fn placement(level: &dyn LevelHost, event: &StateForPlacementEvent<'_>) -> Option<Option<BlockState>> {
     let block = level.state_block(event.state)?.to_owned();
-    if block != MELTER && block != HEATER {
+    if block != MELTER && block != HEATER && block != ALLOYER {
         return None;
     }
     let c = event.context;
@@ -274,7 +290,7 @@ fn placement(level: &dyn LevelHost, event: &StateForPlacementEvent<'_>) -> Optio
         "west"
     };
     let p = c.pos;
-    let other = if block == MELTER { [p.x, p.y - 1, p.z] } else { [p.x, p.y + 1, p.z] };
+    let other = if block != HEATER { [p.x, p.y - 1, p.z] } else { [p.x, p.y + 1, p.z] };
     let formed = level.block_state(other).is_some_and(|s| melter::structure_neighbour(level, &block, s));
     let s = level.state_with_property(event.state, "facing", facing)?;
     Some(level.state_with_property(s, "in_structure", if formed { "true" } else { "false" }))
@@ -309,8 +325,12 @@ impl BlockPart for Smeltery {
     }
 
     fn use_without_item(&self, side: HostSide<'_>, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
-        // Server-only, as before the hook fired on both sides.
-        let HostSide::Server(host) = side else { return None };
+        // Server-side work; the client answers SUCCESS for the blocks with a screen (as vanilla's menu blocks do), so
+        // it never predicts placing the held item while the screen opens.
+        let host = match side {
+            HostSide::Server(host) => host,
+            HostSide::Client(h) => return melter::opens_screen(&*h, event.click.pos).then_some(InteractionResult::Success),
+        };
         melter::use_block(host, event.click, false)
     }
 }
@@ -355,6 +375,7 @@ impl BlockEntityPart for Smeltery {
         match event.entity.id() {
             MELTER_TYPE => Some(event.slot < melter::INPUTS && items.get(event.slot).is_none_or(Option::is_none)),
             HEATER_TYPE => Some(event.slot == 0 && melter::is_known_fuel(event.stack)),
+            ALLOYER_TYPE => Some(false),
             _ => None,
         }
     }

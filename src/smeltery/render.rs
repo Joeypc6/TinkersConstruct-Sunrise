@@ -1,11 +1,11 @@
 //! What the client draws: the fluid inside the melter and the tanks (TankInventoryBlockEntityRenderer,
 //! TankBlockEntityRenderer, Mantle's FluidRenderer with FluidTankAnimated's easing; the lanterns' model fluid), and
-//! ControllerBlock.animateTick's smoke and flame on an active melter's or heater's front. The fork has no per-block
+//! ControllerBlock.animateTick's smoke and flame on an active melter's, alloyer's or heater's front. The fork has no per-block
 //! animateTick, so the blocks drawn are remembered (`submit`) and the client's tick rolls for them as often as the
 //! level's random display ticks reach a block.
 
 use super::util::*;
-use super::{HEATER, LANTERNS, MELTER, tank_capacity};
+use super::{ALLOYER, HEATER, LANTERNS, MELTER, tank_capacity};
 use crate::fluids;
 use mod_api::*;
 use std::collections::HashMap;
@@ -14,6 +14,8 @@ use std::sync::{Mutex, OnceLock};
 pub(crate) struct Keys {
     smoke: ParticleKey,
     flame: ParticleKey,
+    /// AlloyerBlock.animateTick's ParticleTypes.SOUL_FIRE_FLAME.
+    soul_flame: ParticleKey,
 }
 
 static KEYS: OnceLock<Keys> = OnceLock::new();
@@ -21,7 +23,8 @@ static KEYS: OnceLock<Keys> = OnceLock::new();
 pub(crate) fn register(r: &mut dyn Registrar) {
     let smoke = r.particle_key("minecraft:smoke");
     let flame = r.particle_key("minecraft:flame");
-    let _ = KEYS.set(Keys { smoke, flame });
+    let soul_flame = r.particle_key("minecraft:soul_fire_flame");
+    let _ = KEYS.set(Keys { smoke, flame, soul_flame });
 }
 
 #[derive(Default)]
@@ -57,10 +60,13 @@ pub(crate) fn fluid_light(host: &dyn Host, fluid: &str) -> u32 {
     u32::from(fluids::light(host, fluid))
 }
 
-/// The model's `fluid` box in pixels: the melter's upper half, a tank's whole inside.
+/// The model's `fluid` box in pixels: the melter's upper half, the alloyer's upper 11 pixels
+/// (block_fluids/scorched_alloyer), a tank's whole inside.
 fn fluid_box(block: &str) -> ([f32; 3], [f32; 3]) {
     if block == MELTER {
         ([0.08, 8.08, 0.08], [15.92, 15.92, 15.92])
+    } else if block == ALLOYER {
+        ([0.08, 5.08, 0.08], [15.92, 15.92, 15.92])
     } else if block == super::casting::CASTING_TANK {
         // block_fluids/seared_casting_tank: the lower 11 pixels.
         ([0.08, 0.08, 0.08], [15.92, 10.92, 15.92])
@@ -69,9 +75,9 @@ fn fluid_box(block: &str) -> ([f32; 3], [f32; 3]) {
     }
 }
 
-/// Whether `block` has a client tick: the melter and heater, for animateTick's flames and smoke.
+/// Whether `block` has a client tick: the melter, alloyer and heater, for animateTick's flames and smoke.
 pub(crate) fn client_ticks(block: &str) -> bool {
-    block == MELTER || block == HEATER
+    block == MELTER || block == HEATER || block == ALLOYER
 }
 
 /// A melter's or heater's client tick (each loaded copy, drawn or not): kept as seen for `particles`.
@@ -140,7 +146,7 @@ pub(crate) fn submit(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'
     draw.quad(&flowing, [[x0, y1, z1], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1]], [ux0, v0, ux1, v1], tint);
     draw.quad(&flowing, [[x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1]], [uz0, v0, uz1, v1], tint);
     draw.quad(&flowing, [[x1, y1, z1], [x1, y0, z1], [x1, y0, z0], [x1, y1, z0]], [uz0, v0, uz1, v1], tint);
-    if lantern || block != MELTER {
+    if lantern || (block != MELTER && block != ALLOYER) {
         // A tank's bottom shows through its glass.
         draw.quad(&still, [[x0, y0, z1], [x0, y0, z0], [x1, y0, z0], [x1, y0, z1]], [from[0], from[2], to[0], to[2]], tint);
     }
@@ -183,7 +189,16 @@ pub(crate) fn particles(host: &mut dyn ClientHost) {
             continue;
         }
         let block = block_id(&*host, level, p);
-        let height = if block == MELTER { 6.0 / 16.0 } else if block == HEATER { 14.0 / 16.0 } else { continue };
+        // AlloyerBlock.animateTick: `rand * 4/16` up, with soul fire flames.
+        let (height, flame) = if block == MELTER {
+            (6.0 / 16.0, keys.flame)
+        } else if block == HEATER {
+            (14.0 / 16.0, keys.flame)
+        } else if block == ALLOYER {
+            (4.0 / 16.0, keys.soul_flame)
+        } else {
+            continue;
+        };
         let facing = level.block_property(&*host, p, "facing").unwrap_or_default();
         let (x, z) = (f64::from(p[0]) + 0.5, f64::from(p[2]) + 0.5);
         let y = f64::from(p[1]) + next(&mut seed) * height;
@@ -195,6 +210,6 @@ pub(crate) fn particles(host: &mut dyn ClientHost) {
             _ => (x + side, z - 0.52),
         };
         host.add_particle(&ParticleOptions::simple(keys.smoke), [px, y, pz], [0.0; 3]);
-        host.add_particle(&ParticleOptions::simple(keys.flame), [px, y, pz], [0.0; 3]);
+        host.add_particle(&ParticleOptions::simple(flame), [px, y, pz], [0.0; 3]);
     }
 }

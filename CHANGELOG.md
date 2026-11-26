@@ -27,8 +27,14 @@
   stats and modifiers in side panels, and a name box. The part builder shows the material's stats.
 - Tool inventories: pocket, tool belt, shield strap, sleeves, the quivers, the crafting-table and workbench
   modifiers, and smelting open the tool's container and work as in Java.
+- The Scorched Alloyer works: it draws fluids from the tanks beside and above it, burns fuel from the heater or tank
+  below, alloys into its own tank (faucets drain it) and has Java's screen with the input tanks, fuel and output.
+- Right-clicking a station, melter, alloyer, heater, smeltery or foundry controller or duct while holding a block
+  opens its screen without placing the block for a moment first.
 - More fluid effects on spilling: explosions, breath, freezing, stats and dropped items; effect removal works.
 - Fixed a crash at world load on the new build: the slimy chestplate's tank was registered under the wrong item id.
+- Fixed worlds failing to open: trim materials, trim atlases, advancements, function folders and island mob spawns
+  now use 26.3's data formats. Tinkers' metals and crystals can trim armor again.
 
 ## 3.12.3
 

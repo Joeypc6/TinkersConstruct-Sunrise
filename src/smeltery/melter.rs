@@ -16,7 +16,7 @@
 use super::containers::{self, CapTank, NbtTank, TankAccess, Way};
 use super::recipes::{self, find_melting, melting_output};
 use super::util::*;
-use super::{Fields, HEATER, HEATER_MENU, MELTER, MELTER_CAPACITY, MELTER_MENU, tank_capacity};
+use super::{ALLOYER, ALLOYER_CAPACITY, ALLOYER_MENU, Fields, HEATER, HEATER_MENU, MELTER, MELTER_CAPACITY, MELTER_MENU, tank_capacity};
 use mod_api::*;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
@@ -93,7 +93,8 @@ pub(crate) fn slot_rules(event: &mut MenuSlotRulesEvent<'_>) {
             event.may_place = is_fuel(event.stack);
             event.max_stack = event.max_stack.min(HEATER_MAX);
         }
-    } else if event.menu == HEATER_MENU {
+    } else if event.menu == HEATER_MENU || event.menu == ALLOYER_MENU {
+        // The heater's own slot, or the alloyer's (AlloyerContainerMenu adds the heater's slot only).
         event.may_place = is_fuel(event.stack);
         event.max_stack = event.max_stack.min(HEATER_MAX);
     }
@@ -101,20 +102,22 @@ pub(crate) fn slot_rules(event: &mut MenuSlotRulesEvent<'_>) {
 
 // ---- The structure: `in_structure` from the neighbour (TinyMultiblockControllerBlock, HeaterBlock)
 
-/// The melter's block below is in `#tconstruct:fuel_tanks`; the heater's above in `#tconstruct:heater_controllers`.
+/// The melter's and alloyer's block below is in `#tconstruct:fuel_tanks` (TinyMultiblockControllerBlock); the heater's
+/// above in `#tconstruct:heater_controllers`.
 pub(crate) fn structure_neighbour(level: &dyn LevelHost, block: &str, neighbour: BlockState) -> bool {
     let (tag, list): (&str, &[&str]) =
-        if block == MELTER { ("tconstruct:fuel_tanks", &super::FUEL_TANKS) } else { ("tconstruct:heater_controllers", &super::HEATER_CONTROLLERS) };
+        if block != HEATER { ("tconstruct:fuel_tanks", &super::FUEL_TANKS) } else { ("tconstruct:heater_controllers", &super::HEATER_CONTROLLERS) };
     match crate::compat::block_tag(level.tags(), neighbour.block(), tag) {
         Some(v) => v,
         None => level.state_block(neighbour).is_some_and(|n| list.contains(&n)),
     }
 }
 
-/// updateShape: the melter follows the block below (losing it turns `active` off), the heater the block above.
+/// updateShape: the melter and the alloyer follow the block below (losing it turns `active` off), the heater the
+/// block above.
 pub(crate) fn update_shape(level: &mut dyn LevelTicksHost, event: &mut UpdateShapeEvent) -> Option<BlockState> {
     let block = level.state_block(event.state)?.to_owned();
-    let want = if block == MELTER {
+    let want = if block == MELTER || block == ALLOYER {
         Direction::Down
     } else if block == HEATER {
         Direction::Up
@@ -126,7 +129,7 @@ pub(crate) fn update_shape(level: &mut dyn LevelTicksHost, event: &mut UpdateSha
     }
     let formed = structure_neighbour(&*level, &block, event.neighbour);
     let mut s = level.state_with_property(event.state, "in_structure", if formed { "true" } else { "false" })?;
-    if block == MELTER && !formed {
+    if (block == MELTER || block == ALLOYER) && !formed {
         s = level.state_with_property(s, "active", "false")?;
     }
     (s != event.state).then_some(s)
@@ -281,10 +284,17 @@ pub(crate) struct Module {
 /// The melter's state for a tick (FuelModule's ints and the modules).
 pub(crate) struct State {
     modules: [Module; INPUTS],
-    fuel: i32,
-    quality: i32,
+    pub fuel: i32,
+    pub quality: i32,
     pub temperature: i32,
-    rate: i32,
+    pub rate: i32,
+}
+
+impl State {
+    /// The fuel's ints alone (the alloyer's SolidFuelModule, which has no melting modules).
+    pub(crate) fn fuel_only(fuel: i32, quality: i32, temperature: i32, rate: i32) -> State {
+        State { modules: [Module::default(); INPUTS], fuel, quality, temperature, rate }
+    }
 }
 
 fn read_modules(nbt: &Compound) -> [Module; INPUTS] {
@@ -390,8 +400,9 @@ fn drop_at(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, stack: ItemStac
 
 /// FuelModule.findFuel / tryLiquidFuel / SolidFuelModule.trySolidFuel: the fuel the block below offers (its tank 0
 /// through `FLUIDS`, else its items through `ITEMS`), its temperature (0 for none); with `consume`, it is taken and
-/// burns from now. The heater's item is in the melter's own slot 3 while it is lent to the menu.
-fn find_fuel(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fields, s: &mut State, consume: bool) -> i32 {
+/// burns from now. The heater's item is in the controller's own slot `slot` (the melter's 3, the alloyer's 0) while it
+/// is lent to the menu.
+pub(crate) fn find_fuel(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fields, s: &mut State, consume: bool, slot: usize) -> i32 {
     let below = below(pos);
     let all = recipes::recipes(&*host);
     // A liquid fuel: the tank below's fluid, as much as one burn takes.
@@ -418,17 +429,17 @@ fn find_fuel(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Field
         let (temperature, rate) = (solid.temperature, solid.rate);
         let lent = gi(&e.nbt, "hz_lent", 0) != 0;
         if lent {
-            if let Some(stack) = e.items[HEATER_SLOT].clone() {
+            if let Some(stack) = e.items[slot].clone() {
                 let time = burn_time(&*host, &stack) / 4;
                 if time > 0 {
                     if consume {
                         let remainder = host.item_crafting_remainder(&stack);
-                        e.items[HEATER_SLOT] = stack.shrink(1);
+                        e.items[slot] = stack.shrink(1);
                         if let Some(r) = remainder {
                             // insertItem into HeaterItemHandler: only what burns goes back in.
-                            let back = burn_time(&*host, &r) > 3 && e.items[HEATER_SLOT].is_none();
+                            let back = burn_time(&*host, &r) > 3 && e.items[slot].is_none();
                             if back {
-                                e.items[HEATER_SLOT] = Some(r);
+                                e.items[slot] = Some(r);
                             } else {
                                 drop_at(host, level, below, r);
                             }
@@ -496,6 +507,8 @@ pub(crate) fn tick(host: &mut dyn ServerHost, pos: Pos, entity: &mut Fields) {
     let mut e = entity.clone();
     if block == MELTER {
         melter_tick(host, level, pos, &mut e);
+    } else if block == ALLOYER {
+        super::alloyer::tick(host, level, pos, &mut e);
     }
     if let Some(capacity) = tank_capacity(&block) {
         sync(host, level, pos, &block, &mut e, capacity);
@@ -546,15 +559,15 @@ fn melter_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fie
             seen[slot] = kk;
         }
     }
-    lend_tick(host, level, pos, &k, e);
+    lend_tick(host, level, pos, &k, e, HEATER_SLOT);
 
     if formed {
         match tick {
             0 => {
                 if s.fuel <= 0 {
-                    let t = find_fuel(host, level, pos, e, &mut s, false);
+                    let t = find_fuel(host, level, pos, e, &mut s, false, HEATER_SLOT);
                     if (0..INPUTS).any(|i| can_heat_item(&s.modules[i], &e.items[i], t)) {
-                        find_fuel(host, level, pos, e, &mut s, true);
+                        find_fuel(host, level, pos, e, &mut s, true, HEATER_SLOT);
                     }
                 }
             }
@@ -633,7 +646,7 @@ pub(crate) fn sync(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, block: 
         crate::compat::be_sync(host, pos);
     }
     // SearedTankBlock.LIGHT: a tank's and a lantern's light is its fluid's (TankBlockEntity.onTankContentsChanged).
-    if block != MELTER {
+    if block != MELTER && block != ALLOYER {
         let light = tank.0.as_deref().map_or(0, |f| fluid_light(&*host, f));
         let want = light.to_string();
         if level.block_property(&*host, pos, "light").is_some_and(|v| v != want) {
@@ -642,7 +655,7 @@ pub(crate) fn sync(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, block: 
     }
     let strength = signal(tank.1, capacity);
     let changed = with_rt(|r| {
-        if block != MELTER {
+        if block != MELTER && block != ALLOYER {
             if r.tanks.get(&k) != Some(&tank) {
                 r.tanks.insert(k.clone(), tank.clone());
             }
@@ -758,12 +771,13 @@ fn return_lent(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, item: Optio
     }
 }
 
-/// Each tick of the melter (out of the world): lends, keeps or returns the heater's item.
-fn lend_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, k: &Key, e: &mut Fields) {
+/// Each tick of the melter or alloyer (out of the world): lends, keeps or returns the heater's item, kept in the
+/// controller's slot `index`.
+pub(crate) fn lend_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, k: &Key, e: &mut Fields, index: usize) {
     let b = below(pos);
     let heater = block_id(&*host, level, b) == HEATER;
     let want = heater && viewers(k) > 0 && viewers(&(k.0.clone(), b)) == 0;
-    let slot = e.items[HEATER_SLOT].take();
+    let slot = e.items[index].take();
     if gi(&e.nbt, "hz_lent", 0) != 0 {
         if want {
             // Still lent: what a player put in passed the slot rule (fuel, 64); anything else goes back.
@@ -775,7 +789,7 @@ fn lend_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, k: &Key, e: &
                     if let Some(rest) = merge_into(&mut keep, st, max) {
                         give_back(host, level, pos, k, rest);
                     }
-                    e.items[HEATER_SLOT] = keep;
+                    e.items[index] = keep;
                 }
                 None => {}
             }
@@ -805,33 +819,41 @@ fn lend_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, k: &Key, e: &
         && let Some((he, hs)) = heater_slot(&*host, level, b)
         && set_heater_slot(host, he, None)
     {
-        e.items[HEATER_SLOT] = hs;
+        e.items[index] = hs;
         si(&mut e.nbt, "hz_lent", 1);
     }
 }
 
-/// The melter at `pos`'s lent item back to its heater now (the melter not ticking).
+/// The lent item of the melter or alloyer at `pos` back to its heater now (the controller not ticking).
 fn end_lend(host: &mut dyn ServerHost, level: LevelRef, pos: Pos) {
     let Some(m) = host.block_entity(level, pos) else { return };
-    if block_id(&*host, level, pos) != MELTER || !m.data(&*host).is_some_and(|d| gi(&d, "hz_lent", 0) != 0) {
+    let block = block_id(&*host, level, pos);
+    let slot = if block == MELTER {
+        HEATER_SLOT
+    } else if block == ALLOYER {
+        super::alloyer::HEATER_SLOT
+    } else {
+        return;
+    };
+    if !m.data(&*host).is_some_and(|d| gi(&d, "hz_lent", 0) != 0) {
         return;
     }
-    let item = m.item_slot(&*host, HEATER_SLOT as u32).ok().flatten();
+    let item = m.item_slot(&*host, slot as u32).ok().flatten();
     let mut c = Compound::new();
     si(&mut c, "hz_lent", 0);
     let _ = m.merge_data(host, c);
-    let cleared = host.transaction(|host, tx| if m.set_item_slot(host, tx, HEATER_SLOT as u32, None).unwrap_or(false) { Ok(()) } else { Err(()) }).is_ok();
+    let cleared = host.transaction(|host, tx| if m.set_item_slot(host, tx, slot as u32, None).unwrap_or(false) { Ok(()) } else { Err(()) }).is_ok();
     if cleared {
         return_lent(host, level, pos, item);
     }
 }
 
-/// `mod_container_viewers`: who has a melter's or a heater's menu open; the melter's last viewer closing returns the
-/// heater's item.
+/// `mod_container_viewers`: who has a melter's, an alloyer's or a heater's menu open; the controller's last viewer
+/// closing returns the heater's item.
 pub(crate) fn container_viewers(host: &mut dyn ServerHost, dimension: &str, pos: Pos, n: u32) {
     let Some(level) = host.level(dimension) else { return };
     let block = block_id(&*host, level, pos);
-    if block != MELTER && block != HEATER {
+    if block != MELTER && block != HEATER && block != ALLOYER {
         return;
     }
     with_rt(|r| {
@@ -841,7 +863,7 @@ pub(crate) fn container_viewers(host: &mut dyn ServerHost, dimension: &str, pos:
             r.viewers.insert((dimension.to_owned(), pos), n);
         }
     });
-    if n == 0 && block == MELTER {
+    if n == 0 && (block == MELTER || block == ALLOYER) {
         end_lend(host, level, pos);
     }
 }
@@ -864,8 +886,17 @@ pub(crate) fn container_opened(dimension: &str, player: u128, pos: Option<Pos>, 
 
 // ---- Clicks
 
-/// MelterBlock.use, SearedTankBlock.use, HeaterBlock (InventoryBlock.use): a fluid container in hand first, then the
-/// menu (the melter's only in a structure, else the action bar says why).
+/// MelterBlock.use, AlloyerBlock (TinyMultiblockControllerBlock.use), SearedTankBlock.use, HeaterBlock
+/// (InventoryBlock.use): a fluid container in hand first, then the menu (the melter's and alloyer's only in a structure,
+/// else the action bar says why).
+/// The client's read-only half of `use_block`: the blocks whose empty-hand use opens a screen (or answers in the
+/// action bar), so their use claims the click on both sides.
+pub(crate) fn opens_screen(host: &dyn Host, pos: Pos) -> bool {
+    let Some(level) = host.level(host.dimension()) else { return false };
+    let block = block_id(host, level, pos);
+    block == MELTER || block == ALLOYER || block == HEATER
+}
+
 pub(crate) fn use_block(host: &mut dyn ServerHost, click: &BlockClick<'_>, with_item: bool) -> Option<InteractionResult> {
     ensure_ids(&*host);
     let player = host.player(click.player)?;
@@ -883,7 +914,7 @@ pub(crate) fn use_block(host: &mut dyn ServerHost, click: &BlockClick<'_>, with_
         // Anything else in hand: the block's own use (useWithoutItem), as vanilla falls through.
         return None;
     }
-    if block == MELTER {
+    if block == MELTER || block == ALLOYER {
         if level.block_property(&*host, pos, "in_structure").as_deref() != Some("true") {
             let _ = player.action_bar(host, tr("multiblock.tconstruct.tiny.no_fuel_tank", "Must be placed above a fuel tank or a heater to function", Vec::new()));
             return Some(InteractionResult::Success);
@@ -894,7 +925,7 @@ pub(crate) fn use_block(host: &mut dyn ServerHost, click: &BlockClick<'_>, with_
             r.opening = Some(pos);
             r.opening_heater = heater;
         });
-        pad_slots(host, entity, MELTER);
+        pad_slots(host, entity, &block);
         let r = player.open_menu(host, entity);
         with_rt(|r| r.opening = None);
         return match r {
@@ -919,29 +950,40 @@ pub(crate) fn use_block(host: &mut dyn ServerHost, click: &BlockClick<'_>, with_
 
 /// MelterContainerMenu.clickMenuButton: 0/1 the melter's tank, 2/3 the fuel tank below; even fills the cursor's item
 /// from the tank, odd empties it into the tank (ClickableTankModule: the mouse button plus 2 for the fuel's). From the
-/// server's own cursor stack; the result as FluidTransferHelper.handleUIResult.
+/// server's own cursor stack; the result as FluidTransferHelper.handleUIResult. AlloyerContainerMenu.clickMenuButton
+/// the same, with its input tanks after: input `id / 2 - 2` (MixerAlloyTank.getFluidHandler; none past the last).
 pub(crate) fn menu_button(host: &mut dyn ServerHost, player: u128, pos: Pos, id: i32, e: &mut Fields, carried: &mut Option<ItemStack>) {
     ensure_ids(&*host);
-    if !(0..=3).contains(&id) {
-        return;
-    }
     let Some(p) = host.player(player) else { return };
     let Some(level) = p.level(&*host) else { return };
-    if block_id(&*host, level, pos) != MELTER || p.game_mode(&*host) == Some(GameMode::Spectator) {
+    let block = block_id(&*host, level, pos);
+    let alloyer = block == ALLOYER;
+    if id < 0 || (!alloyer && id > 3) {
+        return;
+    }
+    if (block != MELTER && !alloyer) || p.game_mode(&*host) == Some(GameMode::Spectator) {
         return;
     }
     let Some(held) = carried.clone().filter(|c| c.count() > 0) else { return };
     let way = if id & 1 == 0 { Way::FillItem } else { Way::EmptyItem };
-    let moved = if id < 2 {
-        let mut tank = NbtTank { nbt: &mut e.nbt, capacity: MELTER_CAPACITY };
-        containers::transfer(host, &held, &mut tank, way)
-    } else {
-        let b = below(pos);
-        if tank_capacity(&block_id(&*host, level, b)).is_none() {
-            return;
+    let moved = match id / 2 {
+        0 => {
+            let capacity = if alloyer { ALLOYER_CAPACITY } else { MELTER_CAPACITY };
+            let mut tank = NbtTank { nbt: &mut e.nbt, capacity };
+            containers::transfer(host, &held, &mut tank, way)
         }
-        let Some(cap) = level.capability(host, &FLUIDS, b, None) else { return };
-        containers::transfer(host, &held, &mut CapTank(cap), way)
+        1 => {
+            let b = below(pos);
+            if tank_capacity(&block_id(&*host, level, b)).is_none() {
+                return;
+            }
+            let Some(cap) = level.capability(host, &FLUIDS, b, None) else { return };
+            containers::transfer(host, &held, &mut CapTank(cap), way)
+        }
+        n => {
+            let Some(cap) = super::alloyer::input_caps(host, level, pos).into_iter().nth((n - 2) as usize) else { return };
+            containers::transfer(host, &held, &mut CapTank(cap), way)
+        }
     };
     let Some(m) = moved else { return };
     p.play_sound(host, containers::bucket_sound(&m.fluid, m.filled_item), SoundSource::Players, 1.0, 1.0);

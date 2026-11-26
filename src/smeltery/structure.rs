@@ -882,25 +882,34 @@ pub(crate) fn heat_recipes(host: &dyn Host) -> Arc<HeatRecipes> {
 }
 
 /// AlloyRecipe.findMatch for each input in order: the first unused fluid it takes (with its amount when `sized`).
-fn alloy_match(r: &Alloy, tank: &STank, sized: bool) -> Option<Vec<usize>> {
-    let mut used = vec![false; tank.fluids.len()];
+/// An empty tank (no fluid or nothing in it) is never used (makeBitset), as the alloyer's mixer tanks can be.
+pub(crate) fn alloy_match_in(r: &Alloy, fluids: &[(String, i32)], sized: bool) -> Option<Vec<usize>> {
+    let mut used: Vec<bool> = fluids.iter().map(|(f, a)| f.is_empty() || *a <= 0).collect();
     let mut out = Vec::new();
     for (ingredient, _) in &r.inputs {
-        let i = (0..tank.fluids.len()).find(|&i| !used[i] && super::casting_recipes::fluid_amount(ingredient, &tank.fluids[i].0).is_some_and(|a| !sized || tank.fluids[i].1 >= a))?;
+        let i = (0..fluids.len()).find(|&i| !used[i] && super::casting_recipes::fluid_amount(ingredient, &fluids[i].0).is_some_and(|a| !sized || fluids[i].1 >= a))?;
         used[i] = true;
         out.push(i);
     }
     Some(out)
 }
 
-/// What the recipe drains of each fluid it uses up (not the catalysts).
-fn alloy_drains(r: &Alloy, tank: &STank, matched: &[usize]) -> Vec<(String, i32)> {
+/// What the recipe drains of each fluid it uses up (not the catalysts): the matched fluid's index and the amount.
+pub(crate) fn alloy_drained(r: &Alloy, fluids: &[(String, i32)], matched: &[usize]) -> Vec<(usize, i32)> {
     r.inputs
         .iter()
         .zip(matched)
         .filter(|((_, catalyst), _)| !catalyst)
-        .filter_map(|((ingredient, _), &i)| Some((tank.fluids[i].0.clone(), super::casting_recipes::fluid_amount(ingredient, &tank.fluids[i].0)?)))
+        .filter_map(|((ingredient, _), &i)| Some((i, super::casting_recipes::fluid_amount(ingredient, &fluids[i].0)?)))
         .collect()
+}
+
+fn alloy_match(r: &Alloy, tank: &STank, sized: bool) -> Option<Vec<usize>> {
+    alloy_match_in(r, &tank.fluids, sized)
+}
+
+fn alloy_drains(r: &Alloy, tank: &STank, matched: &[usize]) -> Vec<(String, i32)> {
+    alloy_drained(r, &tank.fluids, matched).into_iter().map(|(i, a)| (tank.fluids[i].0.clone(), a)).collect()
 }
 
 /// AlloyRecipe.canPerform.
@@ -1973,6 +1982,13 @@ fn sneaking(host: &dyn Host, player: u128) -> bool {
 
 /// Block clicks (server): the controller, a drain with a container (FluidTransferHelper.interactWithTank on the master's
 /// tank), and any other part of a formed structure: the controller's menu (the structure as one block).
+/// The client's read-only half of `use_block`: a controller or a duct opens its screen whatever is in hand.
+fn opens_screen(host: &dyn Host, pos: Pos) -> bool {
+    let Some(level) = host.level(host.dimension()) else { return false };
+    let block = block_id(host, level, pos);
+    is_controller(&block) || is_duct(&block)
+}
+
 fn use_block(host: &mut dyn ServerHost, click: &BlockClick<'_>, with_item: bool) -> Option<InteractionResult> {
     ensure_ids(&*host);
     let level = host.player(click.player)?.level(&*host)?;
@@ -2296,8 +2312,12 @@ impl BlockPart for StructurePart {
     }
 
     fn use_without_item(&self, side: HostSide<'_>, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
-        // Server-only, as before the hook fired on both sides.
-        let HostSide::Server(host) = side else { return None };
+        // Server-side work; the client answers SUCCESS for a controller or duct (their screens), so it never predicts
+        // placing the held item while the screen opens.
+        let host = match side {
+            HostSide::Server(host) => host,
+            HostSide::Client(h) => return opens_screen(&*h, event.click.pos).then_some(InteractionResult::Success),
+        };
         use_block(host, event.click, false)
     }
 }
@@ -2311,8 +2331,12 @@ impl BlockPart for WallPart {
     }
 
     fn use_without_item(&self, side: HostSide<'_>, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
-        // Server-only, as before the hook fired on both sides.
-        let HostSide::Server(host) = side else { return None };
+        // Server-side work; the client answers SUCCESS for a controller or duct (their screens), so it never predicts
+        // placing the held item while the screen opens.
+        let host = match side {
+            HostSide::Server(host) => host,
+            HostSide::Client(h) => return opens_screen(&*h, event.click.pos).then_some(InteractionResult::Success),
+        };
         use_block(host, event.click, false)
     }
 }

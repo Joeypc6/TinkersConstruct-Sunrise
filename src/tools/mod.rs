@@ -126,8 +126,11 @@ pub(crate) fn break_block(host: &mut dyn ServerHost, pos: Pos, state: BlockState
 #[mod_api::sunrise_part]
 impl BlockPart for Tools {
     fn use_without_item(&self, side: HostSide<'_>, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
-        // Server-only, as before the hook fired on both sides.
-        let HostSide::Server(host) = side else { return None };
+        // The station opens on the server; the client answers SUCCESS too, so it never predicts placing the held item.
+        let host = match side {
+            HostSide::Server(host) => host,
+            HostSide::Client(_) => return Some(InteractionResult::Success),
+        };
         let player = host.player(event.click.player)?;
         let level = player.level(&*host)?;
         let entity = host.block_entity(level, event.click.pos)?;
@@ -143,8 +146,8 @@ impl BlockPart for Tools {
     /// Mantle's InventoryBlock.use opens the station whatever the hand holds (a held item is not placed or used on it;
     /// sneaking with an item never reaches here).
     fn use_item_on(&self, side: HostSide<'_>, _event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
-        // Server-only, as before the hook fired on both sides.
-        let HostSide::Server(_) = side else { return None };
+        // Both sides alike, so the client goes on to `use_without_item` and doesn't place the held item.
+        let _ = side;
         Some(InteractionResult::TryWithEmptyHand)
     }
 
@@ -381,7 +384,7 @@ mod item_id_tests {
         asked.extend(super::data::PARTS.iter().map(|(p, _)| (*p).to_owned()));
         asked.push(super::modrecipe::MODIFIER_CRYSTAL.to_owned());
         asked.extend(crate::fluids::table().buckets.values().cloned());
-        asked.extend([crate::smeltery::MELTER, crate::smeltery::HEATER, crate::smeltery::containers::COPPER_CAN].map(str::to_owned));
+        asked.extend([crate::smeltery::MELTER, crate::smeltery::HEATER, crate::smeltery::ALLOYER, crate::smeltery::containers::COPPER_CAN].map(str::to_owned));
         asked.extend(crate::smeltery::TANKS.iter().map(|(b, _)| (*b).to_owned()));
         asked.extend(crate::smeltery::LANTERNS.iter().map(|b| (*b).to_owned()));
         let missing: Vec<&String> = asked.iter().filter(|id| !id.starts_with("minecraft:") && !known.contains(*id)).collect();

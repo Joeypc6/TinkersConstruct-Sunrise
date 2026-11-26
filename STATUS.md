@@ -64,6 +64,10 @@ Updated 2026-11-26 by the Tinkers session.
 
 ## Not done / next
 
+- Done 2026-11-26: audit #4 alloyer (src/smeltery/alloyer.rs; the screen draws only Tinkers' own tanks as inputs, since capabilities are server-only), and screen blocks claim the click on the client (no placement flicker). Next: audit #5 armor abilities, then the Ender IO API.
+- Ender IO integration API (promised to the Ender IO session 2026-11-26, after the alloyer): `tconstruct::api` with `register_fluid_temperature(fluid, temp)` (FluidType scale; feed `melting_gen::fluid_temperature`), `register_material(id, definition, stats, traits, colour)` (1.20 JSON files), `register_modifier(id, definition, Option<Box<dyn ModifierHooks>>)` with `after_melee_hit` and `process_harvest_drops`, and `is_tinker_tool`, `is_broken`, `modifier_level`. Message Ender IO when committed.
+- On the next re-pin past main fff6f8d10f: `LevelRef::clip` takes a final `CollisionContext` (pass `CollisionContext::Empty`) and returns `Result<ClipOutcome, ClipError>`; the one call is `src/tools/tank.rs:438` (bucketing). Treat `Hit` as today, `Miss`/`Unloaded` as no hit. `EntityRef::pick` is unchanged.
+
 **Port first, test later** (the user, 2026-11-26): keep porting toward a complete 1:1 port before asking for more
 shared-game time. The .smod in `shared-test-mods` is only a load check.
 
