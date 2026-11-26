@@ -405,6 +405,39 @@ mod item_id_tests {
         }
     }
 
+    /// Tinkers' damage types in damage tags (vanilla's and its own) are optional entries: a required entry the world's
+    /// registry lacks drops the WHOLE tag (sunrise `damage_source/resources.rs`), so with the types missing 17 vanilla
+    /// tags such as `minecraft:is_fire` were dropped. An optional entry drops only itself.
+    #[test]
+    fn tinkers_damage_tag_entries_are_optional() {
+        fn walk(dir: &std::path::Path, bad: &mut Vec<String>) {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let path = e.path();
+                if path.is_dir() {
+                    walk(&path, bad);
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                let doc: mod_api::serde_json::Value = mod_api::serde_json::from_str(&text).expect("tag json");
+                for v in doc["values"].as_array().into_iter().flatten() {
+                    let required = match v {
+                        mod_api::serde_json::Value::String(id) => id.starts_with("tconstruct:"),
+                        _ => v["id"].as_str().is_some_and(|id| id.starts_with("tconstruct:")) && v["required"].as_bool() != Some(false),
+                    };
+                    if required {
+                        bad.push(format!("{}: {v}", path.display()));
+                    }
+                }
+            }
+        }
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let mut bad = Vec::new();
+        for ns in std::fs::read_dir(&data).expect("the data folder").flatten() {
+            walk(&ns.path().join("tags/damage_type"), &mut bad);
+        }
+        assert!(bad.is_empty(), "required Tinkers damage type entries: {bad:?}");
+    }
+
     /// Every item has a guide page, as AE2's do, and every page names only real items.
     #[test]
     fn every_item_has_a_guide_page() {

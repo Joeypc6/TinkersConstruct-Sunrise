@@ -4,8 +4,14 @@
   "minecraft:mob_attack",
   "minecraft:mob_attack_no_aggro",
   "minecraft:sting",
-  "tconstruct:fluid_impact_melee",
-  "tconstruct:fluid_spike_melee",
+  {
+   "id": "tconstruct:fluid_impact_melee",
+   "required": false
+  },
+  {
+   "id": "tconstruct:fluid_spike_melee",
+   "required": false
+  },
   {
    "id": "twilightforest:ghast_tear",
    "required": false

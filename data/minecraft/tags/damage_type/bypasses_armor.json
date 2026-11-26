@@ -1,14 +1,44 @@
 {
  "values": [
-  "tconstruct:piercing",
-  "tconstruct:self_destruct",
-  "tconstruct:bleeding",
-  "tconstruct:entangled",
-  "tconstruct:spiny",
-  "tconstruct:update_health",
-  "tconstruct:water_melee",
-  "tconstruct:water_ranged",
-  "tconstruct:fluid_spike_melee",
-  "tconstruct:fluid_spike_ranged"
+  {
+   "id": "tconstruct:piercing",
+   "required": false
+  },
+  {
+   "id": "tconstruct:self_destruct",
+   "required": false
+  },
+  {
+   "id": "tconstruct:bleeding",
+   "required": false
+  },
+  {
+   "id": "tconstruct:entangled",
+   "required": false
+  },
+  {
+   "id": "tconstruct:spiny",
+   "required": false
+  },
+  {
+   "id": "tconstruct:update_health",
+   "required": false
+  },
+  {
+   "id": "tconstruct:water_melee",
+   "required": false
+  },
+  {
+   "id": "tconstruct:water_ranged",
+   "required": false
+  },
+  {
+   "id": "tconstruct:fluid_spike_melee",
+   "required": false
+  },
+  {
+   "id": "tconstruct:fluid_spike_ranged",
+   "required": false
+  }
  ]
 }

@@ -1,12 +1,33 @@
 {
  "values": [
   "#tconstruct:is_melee",
-  "tconstruct:piercing",
-  "tconstruct:fluid_fire_melee",
-  "tconstruct:fluid_cold_melee",
-  "tconstruct:fluid_magic_melee",
-  "tconstruct:water_melee",
-  "tconstruct:explosion_melee",
-  "tconstruct:mob_explosion_melee"
+  {
+   "id": "tconstruct:piercing",
+   "required": false
+  },
+  {
+   "id": "tconstruct:fluid_fire_melee",
+   "required": false
+  },
+  {
+   "id": "tconstruct:fluid_cold_melee",
+   "required": false
+  },
+  {
+   "id": "tconstruct:fluid_magic_melee",
+   "required": false
+  },
+  {
+   "id": "tconstruct:water_melee",
+   "required": false
+  },
+  {
+   "id": "tconstruct:explosion_melee",
+   "required": false
+  },
+  {
+   "id": "tconstruct:mob_explosion_melee",
+   "required": false
+  }
  ]
 }

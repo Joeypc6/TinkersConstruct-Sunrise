@@ -1,7 +1,16 @@
 {
  "values": [
-  "tconstruct:smeltery_heat",
-  "tconstruct:fluid_fire_melee",
-  "tconstruct:fluid_fire_ranged"
+  {
+   "id": "tconstruct:smeltery_heat",
+   "required": false
+  },
+  {
+   "id": "tconstruct:fluid_fire_melee",
+   "required": false
+  },
+  {
+   "id": "tconstruct:fluid_fire_ranged",
+   "required": false
+  }
  ]
 }

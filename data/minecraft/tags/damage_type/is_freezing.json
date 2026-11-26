@@ -1,6 +1,12 @@
 {
  "values": [
-  "tconstruct:fluid_cold_melee",
-  "tconstruct:fluid_cold_ranged"
+  {
+   "id": "tconstruct:fluid_cold_melee",
+   "required": false
+  },
+  {
+   "id": "tconstruct:fluid_cold_ranged",
+   "required": false
+  }
  ]
 }

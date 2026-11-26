@@ -10,6 +10,9 @@
 - Guide: every page, in English and the nine translations, names its items in `item_ids:`, as AE2's pages do. W over
   an item and the item-name links work as before, with each page listing its own items. W over a pickaxe now
   opens Small Tools, not Repairing.
+- Vanilla damage tags such as `minecraft:is_fire`, `is_projectile` and `bypasses_armor` are no longer dropped
+  while Tinkers is installed. Tinkers' entries in damage tags are now optional, so a Tinkers damage type the
+  tags can't see (sunrise#6120) leaves out only itself, not the whole tag.
 - Fixed a crash at world load on the new build: the slimy chestplate's tank was registered under the wrong item id.
 
 ## 3.12.3
