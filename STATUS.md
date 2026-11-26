@@ -57,7 +57,8 @@ Updated 2026-11-26 by the Tinkers session.
   recipes now use Tinkers' own `music_discs` / `trim_templates` tags. Tag members the port lacks (four entity types)
   and the island biome tags' vanilla refs are optional. Lib tests ban the old ids and check every item in
   `minecraft:*` recipes against 26.3's `items.json` (20 tests). Open: the two island biome tags failed to bind in
-  the shared game although every vanilla biome tag they name exists in 26.3 data.
+  the shared game, along with 16 vanilla/c biome tags and 9 vanilla enchantment tags (not Tinkers-specific;
+  Missing APIs is looking).
 - **Clippy:** fixed a constant `n.min(1).max(1)` (lint error) in `containers.rs`.
 
 ## Not done / next
