@@ -18,7 +18,6 @@ What it does:
 
 Known gaps:
 
-- The piggyback pack can't seat a mob yet.
 - Double jump is untested.
 - A few armor modifiers (depth and recurrent protection, and those that depend on the attacker), the armor keys and the zoom are not ported yet.
 - Some fluid effects on tools (placing and breaking blocks, explosions, clouds) are not ported yet.

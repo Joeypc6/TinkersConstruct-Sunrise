@@ -11,14 +11,16 @@ SlimeKnights (mDiyo, boni, KnightMiner and contributors)**, together with the pa
 that follows the original 1.20.1-3.12.1.231 release; the textures, models, recipes, books and language files are the
 original's. This is an unofficial port, not made or endorsed by SlimeKnights.
 
-**Early Access:** most of the mod works and is tested, but some parts are missing or untested. The piggyback pack
-can't seat a mob yet, double jump is untested, and a few armor modifiers, the armor keys, the zoom and some fluid
-effects on tools are not ported yet. Report what you find in this repository's issues.
+**Early Access:** most of the mod works and is tested, but some parts are missing or untested. Double jump is
+untested, and a few armor modifiers, the armor keys, the zoom and some fluid effects on tools are not ported yet.
+Report what you find in this repository's issues.
 
 - **Mod id:** `tconstruct`
 - **Licence:** MIT, the same as the original. See [`LICENSE`](LICENSE) (Tinkers' Construct),
   [`LICENSE-Mantle`](LICENSE-Mantle) and [`NOTICE`](NOTICE).
 - **Optional mods:** JEI (melting, alloying, casting, part building and modifier recipes) and GuideME (the W guide).
+
+Changes are listed in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Install
 
