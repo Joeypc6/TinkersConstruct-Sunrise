@@ -21,6 +21,13 @@
   and the `c:` slime, trident and bobber tags were dropped while Tinkers was installed. Its unported entities
   (fishing bobber, thrown tools, its arrow, the sky and ender slimes and terracube), menus and creative tabs are
   optional entries now, and the sky slime and clay island biome tags keep whichever of their vanilla biome tags bind.
+- Worn Tinkers armor draws in its materials: each plate, slimesuit and traveler's layer takes the texture of the
+  material in its slot, as in Java. The Slimecage can be worn.
+- The tinker station and anvils have Java's screen: buttons for every tool layout that move the slots, the tool's
+  stats and modifiers in side panels, and a name box. The part builder shows the material's stats.
+- Tool inventories: pocket, tool belt, shield strap, sleeves, the quivers, the crafting-table and workbench
+  modifiers, and smelting open the tool's container and work as in Java.
+- More fluid effects on spilling: explosions, breath, freezing, stats and dropped items; effect removal works.
 - Fixed a crash at world load on the new build: the slimy chestplate's tank was registered under the wrong item id.
 
 ## 3.12.3

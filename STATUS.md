@@ -57,20 +57,51 @@ Updated 2026-11-26 by the Tinkers session.
   recipes now use Tinkers' own `music_discs` / `trim_templates` tags. Tag members the port lacks (four entity types)
   and the island biome tags' vanilla refs are optional. Lib tests ban the old ids and check every item in
   `minecraft:*` recipes against 26.3's `items.json` (20 tests). Open: the two island biome tags failed to bind in
-  the shared game, along with 16 vanilla/c biome tags and 9 vanilla enchantment tags (not Tinkers-specific;
-  Missing APIs is looking).
+  the shared game, along with 16 vanilla/c biome tags and 9 vanilla enchantment tags (engine bug sunrise#6129:
+  with a mod biome or structure, vanilla's alphabetically last entry drops from the bind list; the optional refs stay
+  until it is fixed).
 - **Clippy:** fixed a constant `n.min(1).max(1)` (lint error) in `containers.rs`.
 
 ## Not done / next
 
-1. Run the stages in the shared ba1f24e game (`bash Z:\AE2Converter-build\tcon-shared-stages.sh`). Then check by
-   hand: the piggyback pack, double jump (needs real keys), bucketing, and the smeltery and casting looks.
-2. Fix what the run finds. The user didn't remember specific Tinkers bugs from 2026-11-26.
-3. README, page.toml and CHANGELOG are done for 3.12.4. If the run finds the piggyback pack still broken, put it back
-   in the known gaps. Then rebuild, and ask the coordinator to release (UPLOAD REQUEST); don't release from here.
-4. Paused, not to restart unasked: effects (Experienced / Ricochet) and the "fancy" rendering.
-5. Open API gaps (`Z:\AE2 Converter\MISSING-APIS.md`):
-   - #5174 slime templates
-   - #5175 block-entity item tint
-   - #1189, #1190, #5433 mod fluid behaviour and fog
-   - Retextured casting table and basin: sunrise#5951 (item), #961 / #1350 (placed block)
+**Port first, test later** (the user, 2026-11-26): keep porting toward a complete 1:1 port before asking for more
+shared-game time. The .smod in `shared-test-mods` is only a load check.
+
+The full gap list is `Z:\AE2 Converter\TINKERS-1TO1-AUDIT.md` (2026-11-26, read-only audit against the Java jar
+and the ba1f24e API). Work order (its ranking; S/M/L sizes there):
+
+1. Worn armor looks (M). Written 2026-11-26, not yet compiled or seen in game: `tools/armor_looks.rs` gives each
+   plate, slimesuit and traveler's layer the stack's material texture (Java's MultilayerArmorModel) through
+   `ClientItemExtensions` (`armor_texture`, `armor_layer_tint_color`); `textures/tinker_armor` is on the block atlas;
+   base textures under `textures/entity/equipment/` are the fallback; the Slimecage was not wearable (no
+   `equippable`) and now is. Open: the dyed layers (needs the `tconstruct:dyed` modifier), the slimeskull head, the
+   slimelytra wings.
+2. Tinker station UI (L). Written 2026-11-26 (`tools/station_ui.rs`), not seen in game: Java's layout buttons
+   (re-laying slots with `set_screen_slot`, per-player selection checked on the server), the info and modifier
+   panels with scrolling and tooltips, the name box (rename on take), the part builder's material panel. Differs:
+   no stat lines from modifier tooltip hooks, no harvest tier colour, the name is stored as `custom_name`, no paging
+   or armor-stand preview.
+3. Tool inventories (L). Written 2026-11-26 (`tools/tool_inventory.rs`, three `tool_container*` menus), not seen in
+   game: Java's storage in persistent data, the container menu and screen, every way Java opens it, tool belt,
+   shield strap, sleeves and trick-quiver selection, bulk and trick quivers as ammo, the crafting-table and
+   workbench grids, smelting. Differs: sleeves don't use the item (no API for a player using an item); smelting
+   cooks only on melee hits and block breaks; removing an inventory modifier with items in it isn't refused yet
+   (station code); at most 54 slots shown; the item frame display is part of the paused "fancy" rendering.
+4. Alloyer (M).
+5. Armor abilities: walkers, counters, protection gaps, zoom, armor keys (L).
+6. Side inventories for the crafting station and part builder; heater link (M).
+7. Tinkers' chests (M).
+8. Station recipes: swapping, recycling, grid repair, dye, trims, banners (M).
+9. Fluid effects: block effects and clouds, splashing and slurping (M). Entity effects started 2026-11-26:
+   explosion, add_breath, freeze, award_stat, drop_item and mob_effect removal are written (potion, calcified,
+   interact, area_mob_effect still open).
+10. Gauges, proxy tank, the fluid cannon's block side (M).
+Also: the books open nothing (they're plain items; open the guide on use).
+
+Paused, not to restart unasked: effects (Experienced / Ricochet) and the "fancy" rendering.
+
+Open API gaps (`Z:\AE2 Converter\MISSING-APIS.md`): #5174 slime templates, #5175 block-entity item tint,
+#1189 / #1190 / #5433 mod fluid behaviour and fog, retextured casting table and basin (#5951, #961 / #1350), #6120
+damage tags (worked around), #6129 biome tag binding (worked around). Projectile entity templates (arrows,
+thrown tools, fishing hook): #6131. World fluid block ids: PR #6118 (#6039); once it is in a Dev build, set
+`world.block` = `<name>_fluid` for the 74 fluids and give the 5 tank-only ones blocks.

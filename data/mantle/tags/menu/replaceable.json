@@ -1,9 +1,6 @@
 {
  "values": [
-  {
-   "id": "tconstruct:tool_container",
-   "required": false
-  },
+  "tconstruct:tool_container",
   {
    "id": "tconstruct:tinker_chest",
    "required": false

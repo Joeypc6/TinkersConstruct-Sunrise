@@ -4,6 +4,7 @@
 
 pub(crate) mod action;
 pub(crate) mod armor;
+pub(crate) mod armor_looks;
 pub(crate) mod combat;
 pub(crate) mod data;
 pub(crate) mod loot;
@@ -11,8 +12,10 @@ pub(crate) mod modifier;
 pub(crate) mod modrecipe;
 pub(crate) mod ranged;
 pub(crate) mod station;
+pub(crate) mod station_ui;
 pub(crate) mod tank;
 pub(crate) mod tool;
+pub(crate) mod tool_inventory;
 pub(crate) mod transfer;
 
 use crate::smeltery::util::*;

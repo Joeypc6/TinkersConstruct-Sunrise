@@ -63,10 +63,18 @@ fn ammo_places(player: u128) -> impl Iterator<Item = ItemPlace> {
 }
 
 /// BowAmmoModifierHook.consumeAmmo for one arrow: the stack taken (one of it), or in creative the found arrow's copy
-/// or a plain arrow. None: no ammo.
-fn take_ammo(host: &mut dyn ServerHost, player: u128, creative: bool) -> Option<ItemStack> {
+/// or a plain arrow. None: no ammo. `launcher` is the hand holding the bow: its quivers come first (bulk quiver after
+/// the player's own arrows when it checks them, trick quiver's selected slot), as BowAmmoModifierHook.getAmmo asks the
+/// modifiers once the standard search is done.
+fn take_ammo(host: &mut dyn ServerHost, player: u128, creative: bool, launcher: Option<Hand>) -> Option<ItemStack> {
     let arrows = crate::smeltery::casting_recipes::tag_items(&*host, "minecraft:arrows");
     let found = ammo_places(player).find_map(|p| p.stack(host).filter(|s| arrows.contains(sid(s))).map(|s| (p, s)));
+    if let Some(hand) = launcher {
+        let tool = ItemPlace::PlayerHand { player, hand };
+        if let Some((n, s)) = super::tool_inventory::quiver_ammo(host, &tool, found.is_some(), &arrows) {
+            return if creative { with_count(&s, 1) } else { super::tool_inventory::take_quiver(host, &tool, n) };
+        }
+    }
     if creative {
         return found.and_then(|(_, s)| with_count(&s, 1)).or_else(|| new_stack("minecraft:arrow", 1));
     }
@@ -76,9 +84,13 @@ fn take_ammo(host: &mut dyn ServerHost, player: u128, creative: bool) -> Option<
     took.ok().and_then(|_| with_count(&stack, 1))
 }
 
-fn has_ammo(host: &mut dyn ServerHost, player: u128) -> bool {
+fn has_ammo(host: &mut dyn ServerHost, player: u128, launcher: Option<Hand>) -> bool {
     let arrows = crate::smeltery::casting_recipes::tag_items(&*host, "minecraft:arrows");
-    ammo_places(player).any(|p| p.stack(host).is_some_and(|s| arrows.contains(sid(&s))))
+    if ammo_places(player).any(|p| p.stack(host).is_some_and(|s| arrows.contains(sid(&s)))) {
+        return true;
+    }
+    // The launcher's quivers (BowAmmoModifierHook.hasAmmo).
+    launcher.is_some_and(|hand| super::tool_inventory::quiver_ammo(host, &ItemPlace::PlayerHand { player, hand }, false, &arrows).is_some())
 }
 
 /// AbstractArrow shot by `living` (Projectile.shootFromRotation): `spawn_projectile_from_rotation` takes thrown item
@@ -153,9 +165,10 @@ pub(crate) fn release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'
         if (time as f32) < draw || loaded(stack).is_some() {
             return;
         }
-        let Some(ammo) = take_ammo(host, uuid, creative) else { return };
+        let Some(ammo) = take_ammo(host, uuid, creative, Some(hand)) else { return };
         let Some(nbt) = ammo.to_nbt(&*host) else { return };
-        let mut out = stack.clone();
+        // The hand's stack again: a quiver's arrow came out of it.
+        let mut out = living.hand_item(&*host, hand).filter(|h| sid(h) == sid(stack)).unwrap_or_else(|| stack.clone());
         md::set_persistent(&mut out, KEY_AMMO, Some(Tag::Compound(nbt)));
         let _ = living.set_hand_item(host, hand, Some(out));
         let pitch = 1.0 / (md::rand_f32() * 0.5 + 1.0) + 0.2;
@@ -169,7 +182,7 @@ pub(crate) fn release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'
         crate::smeltery::util::tlog(&format!("a bow released at {time} of {draw} ticks: too weak ({power})"));
         return;
     }
-    let Some(ammo) = take_ammo(host, uuid, creative) else {
+    let Some(ammo) = take_ammo(host, uuid, creative, Some(hand)) else {
         crate::smeltery::util::tlog(&format!("a drawn bow found no ammo"));
         return;
     };
@@ -178,7 +191,7 @@ pub(crate) fn release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'
     let start = -5.0 * (count - 1) as f32;
     let mut shot = 0;
     for i in 0..count {
-        let a = if i == 0 { Some(ammo.clone()) } else { take_ammo(host, uuid, creative) };
+        let a = if i == 0 { Some(ammo.clone()) } else { take_ammo(host, uuid, creative, Some(hand)) };
         let Some(a) = a else { break };
         let angle = start + 10.0 * i as f32;
         if let Some(id) = shoot(host, living, uuid, stack, &a, power * 3.0, c >= 1.0, creative || i > 0 && creative, angle) {
@@ -253,7 +266,7 @@ pub(crate) fn use_item(host: HostSide, event: &mut UseItemEvent<'_>) -> Option<I
             return Some(InteractionResult::Consume);
         }
     }
-    if !creative && !has_ammo(host, uuid) {
+    if !creative && !has_ammo(host, uuid, Some(event.hand)) {
         return Some(InteractionResult::Fail);
     }
     None

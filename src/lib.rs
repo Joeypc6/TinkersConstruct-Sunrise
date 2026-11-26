@@ -182,6 +182,10 @@ impl Hooks for Mod {
         // `/tconstruct`: the subcommands' argument types and the commands menu's channel.
         commands::register_arguments(r);
         commands_menu::register_payload(r);
+        // The tinker station's layout selection and rename packets (tools::station_ui).
+        tools::station_ui::register(r);
+        // The tool inventories' menus, item handler, channels and keys (tools::tool_inventory).
+        tools::tool_inventory::register(r);
     }
 
     /// `/tconstruct` (TConstructCommand): the commands menu (everyone's) and the subcommands (their own levels).
@@ -200,6 +204,10 @@ impl Hooks for Mod {
 
     fn register_item_tint_sources(&self, _context: &RegistrationContext, event: &mut RegisterItemTintSourcesEvent<'_>) {
         tools::tool::register_tint(event);
+    }
+
+    fn register_client_item_extensions(&self, _context: &RegistrationContext, event: &mut RegisterClientItemExtensionsEvent<'_>) {
+        tools::armor_looks::register(event.extensions);
     }
 
     fn player_break_speed(&self, host: HostSide, event: &mut PlayerBreakSpeedEvent) -> Flow {
@@ -410,6 +418,77 @@ impl Hooks for Mod {
 
     fn key_mapping_pre(&self, _host: &mut dyn ClientHost, event: &mut KeyMappingPreEvent<'_>) -> Flow {
         gadgets::key_mapping(event);
+        Flow::Continue
+    }
+
+    /// The tinker station's and part builder's screen widgets: the layout buttons, the info panels, the name box.
+    fn screen_init_post(&self, host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
+        tools::station_ui::screen_init(host, event.screen, &mut *event.widgets);
+    }
+
+    fn screen_closing(&self, _host: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
+        tools::station_ui::screen_closing(event.screen);
+    }
+
+    /// The stations' info panel tooltips, over the screen.
+    fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
+        tools::station_ui::render_post(host, &mut *event.draw, event.screen);
+    }
+
+    /// The tinker station screen's queued packets (layout selection, rename).
+    fn client_tick_pre(&self, host: &mut dyn ClientHost, _event: &mut ClientTickPreEvent) {
+        tools::station_ui::client_tick(host);
+    }
+
+    // ---- Tool inventories (tools::tool_inventory)
+
+    /// The end of the server tick: queued tool menus open; open ones fill from their tool and close when it's gone.
+    fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
+        if matches!(event.phase, ServerTickPhase::ServerTickEnd { .. }) {
+            let _t = perf::t(perf::OTHER);
+            tools::tool_inventory::server_tick(host);
+        }
+    }
+
+    /// A tool's use in hand opens its inventory or moves its selection (InventoryMenuModule, sleeves).
+    fn right_click_item(&self, host: HostSide, event: &mut RightClickItemEvent<'_>) -> Flow {
+        let _t = perf::t(perf::OTHER);
+        let (uuid, hand, stack) = (event.click.player, event.click.hand, event.click.stack);
+        match tools::tool_inventory::right_click_item(host, uuid, hand, stack) {
+            Some(result) => {
+                *event.cancellation_result = result;
+                Flow::Cancel
+            }
+            None => Flow::Continue,
+        }
+    }
+
+    /// A right click on a tool in the inventory opens its inventory (InventorySlotMenuModule).
+    fn item_stacked_on_other(&self, host: HostSide, event: &mut ItemStackedOnOtherEvent<'_, '_>) -> Flow {
+        let HostSide::Server(host) = host else { return Flow::Continue };
+        if tools::tool_inventory::stacked_on_other(host, event.click) { Flow::Cancel } else { Flow::Continue }
+    }
+
+    /// The helmet and leggings interaction keys.
+    fn input_key(&self, host: &mut dyn ClientHost, event: &mut InputKeyEvent<'_>) {
+        tools::tool_inventory::input_key(host, event.modifiers);
+    }
+
+    /// The chestplate's empty-hand use.
+    fn right_click_empty(&self, host: &mut dyn ClientHost, event: &mut RightClickEmptyEvent) {
+        tools::tool_inventory::right_click_empty(host, event.hand);
+    }
+
+    /// The left-click interaction of bows and shields in the air.
+    fn left_click_empty(&self, host: &mut dyn ClientHost, _event: &mut LeftClickEmptyEvent) {
+        tools::tool_inventory::left_click_empty(host);
+    }
+
+    /// The left-click interaction of bows and shields on a block (the dig goes on, as Java's outside creative).
+    fn left_click_block(&self, host: &mut dyn ServerHost, _event: &mut LeftClickBlockEvent) -> Flow {
+        if let Some(p) = host.players().acting_player() {
+            tools::tool_inventory::left_click(host, p.uuid());
+        }
         Flow::Continue
     }
 }

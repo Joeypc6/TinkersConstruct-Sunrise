@@ -706,6 +706,8 @@ fn module_priority(v: &Value) -> Option<i32> {
     match v["type"].as_str().unwrap_or("").trim_start_matches("tconstruct:") {
         "modifier_slot" | "stat_copy" | "swappable_slot" => Some(50),
         "projectile_explosion" => Some(25),
+        // Tool inventories: InventoryMenuModule.getPriority (pocket, crafting table and workbench order their slots by it).
+        "inventory_menu" => Some(75),
         "stat_tooltip" => Some(1000),
         "conditional_melee_damage" | "conditional_mining_speed" | "conditional_stat" | "conditional_power" if v["percent"].as_bool() == Some(true) => Some(75),
         _ => None,
@@ -1523,6 +1525,8 @@ pub(crate) fn after_hit(host: &mut dyn ServerHost, attacker: LivingRef, stack: &
             _ => {}
         }
     }
+    // Tool inventories: SmeltingModule.afterMeleeHit cooks by the hit's damage (here the tool's attack damage).
+    super::tool_inventory::cook_held(host, attacker, Hand::Main, tool_stat(stack, ST_ATTACK_DAMAGE));
 }
 
 /// After a block broke with the tool (BlockBreakModifierHook): `tool_usage_mob_effect`s on the user; momentum's effect
@@ -1542,6 +1546,10 @@ pub(crate) fn after_break(host: &mut dyn ServerHost, player: LivingRef, stack: &
             let amp = effect_level(&*host, player, "tconstruct:momentum_harvest").min(9);
             give_effect(host, player, "tconstruct:momentum_harvest", duration, amp);
         }
+    }
+    // Tool inventories: SmeltingModule.finishHarvest cooks by the blocks a harvest tool broke (one each).
+    if harvest {
+        super::tool_inventory::cook_held(host, player, Hand::Main, 1.0);
     }
 }
 

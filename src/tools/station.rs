@@ -155,11 +155,20 @@ pub(crate) fn container_opened(_dim: &str, player: u128, pos: Option<Pos>, open:
     if list.is_empty() {
         m.remove(&k);
     }
+    drop(g);
+    // TinkerStationContainerMenu's constructor: the block's own layout, no name.
+    super::station_ui::station_opened(pos, player, open);
+}
+
+/// The station position `player` is a viewer of (the last opened), for their packets.
+pub(crate) fn station_viewed_by(player: u128) -> Option<Pos> {
+    let g = VIEWERS.lock().unwrap_or_else(|e| e.into_inner());
+    g.as_ref()?.iter().find(|(_, list)| list.contains(&player)).map(|(k, _)| k.1)
 }
 
 /// A stack's identity for the placed-result check: item, count, effective damage and components. Not its `Debug`
 /// form: a repaired tool's damage of 0 comes back from the slot as no damage at all, the same stack.
-fn stack_key(s: &Option<ItemStack>) -> String {
+pub(crate) fn stack_key(s: &Option<ItemStack>) -> String {
     s.as_ref()
         .map(|s| format!("{} x{} d{} {:?}", sid(s), s.count(), s.damage(), s.components().map(|c| c.as_nbt())))
         .unwrap_or_default()
@@ -457,7 +466,13 @@ fn settle(host: &dyn Host, k: &Key, block: &str, items: &mut Vec<Option<ItemStac
         ss(nbt, "hz_res", "");
         si(nbt, "hz_real", i32::from(items[r].is_some()));
         match plan {
-            Some(p) if uses_fit(items, &p.uses) => gives = apply_uses(items, &p.uses),
+            Some(p) if uses_fit(items, &p.uses) => {
+                gives = apply_uses(items, &p.uses);
+                // TinkerStationBlockEntity.onCraft: the name was used.
+                if matches!(block, TINKER_STATION | TINKERS_ANVIL | SCORCHED_ANVIL) {
+                    super::station_ui::clear_name(k.1);
+                }
+            }
             Some(p) => return Settled { gives, data: None, reclaim: Some(Reclaim { stack: p.stack, uses: p.uses }) },
             None => crate::smeltery::util::tlog(&format!("a station's result at {:?} was taken without its plan", k.1)),
         }
@@ -471,7 +486,7 @@ fn settle(host: &dyn Host, k: &Key, block: &str, items: &mut Vec<Option<ItemStac
         trace(k, &format!("{block} at {:?}: a real item in the result slot ({:?}), not computed", k.1, items[r].as_ref().map(|s| sid(s).to_owned())));
         return Settled { gives, data: None, reclaim: None };
     }
-    let (want, uses, data) = match (viewed, block) {
+    let (mut want, uses, data) = match (viewed, block) {
         (false, _) => (None, Vec::new(), None),
         (true, PART_BUILDER) => {
             let (w, u, d) = part_compute(host, items, nbt);
@@ -486,6 +501,10 @@ fn settle(host: &dyn Host, k: &Key, block: &str, items: &mut Vec<Option<ItemStac
             (w, u, Some(d))
         }
     };
+    // TinkerStationBlockEntity.calcResult: the result takes the station's name (TinkerStationRenamePacket).
+    if let Some(w) = want.as_mut().filter(|_| matches!(block, TINKER_STATION | TINKERS_ANVIL | SCORCHED_ANVIL)) {
+        super::station_ui::apply_name(host, w, &super::station_ui::name_at(k.1));
+    }
     let want_key = stack_key(&want);
     if viewed {
         let ids: Vec<String> = items.iter().map(|s| s.as_ref().map_or("-".to_owned(), |s| format!("{}x{}", sid(s), s.count()))).collect();
@@ -715,9 +734,9 @@ pub(crate) fn slot_rules(host: &dyn Host, event: &mut MenuSlotRulesEvent<'_>) {
     // The item ids (`sid`) from the first click on: a world's first click may come before any station settled.
     ensure_ids(host);
     // The slots the station's screen hides (`screen`, for the block at the menu): none on the server's menu.
+    let block = if matches!(event.container, MenuContainer::Main) { event.context.pos.and_then(|p| here(host).map(|l| block_id(host, l, p))) } else { None };
     if matches!(event.container, MenuContainer::Main) {
-        let block = event.context.pos.and_then(|p| here(host).map(|l| block_id(host, l, p)));
-        let layout = block.and_then(|b| screen(host, &b));
+        let layout = block.as_deref().and_then(|b| screen(host, b));
         crate::refuse_hidden_slot(event, layout.as_ref());
     }
     if !matches!(event.menu, PART_BUILDER | TINKER_STATION | TINKERS_ANVIL) {
@@ -731,6 +750,13 @@ pub(crate) fn slot_rules(host: &dyn Host, event: &mut MenuSlotRulesEvent<'_>) {
     match (event.menu, event.slot) {
         (PART_BUILDER, PB_PATTERN) => event.may_place &= patterns.contains(id),
         (PART_BUILDER, PB_MATERIAL) => event.may_place &= !patterns.contains(id),
+        // TinkerStationSlot.mayPlace: what the player's selected layout's slot takes (a hidden one nothing).
+        (TINKER_STATION | TINKERS_ANVIL, s) if block.as_deref().is_some_and(|b| s <= tinker_inputs(b) && matches!(b, TINKER_STATION | TINKERS_ANVIL | SCORCHED_ANVIL)) => {
+            super::station_ui::slot_rule(host, block.as_deref().unwrap_or(TINKER_STATION), event, id);
+            if s == 0 {
+                event.max_stack = event.max_stack.min(1);
+            }
+        }
         (TINKER_STATION | TINKERS_ANVIL, 0) => {
             event.may_place &= modifiable.contains(id);
             event.max_stack = event.max_stack.min(1);
@@ -742,8 +768,6 @@ pub(crate) fn slot_rules(host: &dyn Host, event: &mut MenuSlotRulesEvent<'_>) {
 // ---- Screens
 
 const PART_TEXTURE: &str = "tconstruct:gui/part_builder";
-const TINKER_TEXTURE: &str = "tconstruct:gui/tinker";
-const ICONS_TEXTURE: &str = "tconstruct:gui/icons";
 const CRAFTING_TEXTURE: &str = "minecraft:gui/container/crafting_table";
 const LABEL: u32 = 0xFF40_4040;
 
@@ -808,6 +832,17 @@ fn data_at(data: &[i32], i: usize) -> i32 {
     data.get(i).map_or(-1, |v| i32::from(*v as i16))
 }
 
+/// A data slot as the screens read it (a signed short; -1 before it arrived).
+pub(crate) fn data_slot(data: &[i32], i: usize) -> i32 {
+    data_at(data, i)
+}
+
+/// The part builder's buttons from the data slots, all of them (the selection indexes this list).
+pub(crate) fn part_buttons(data: &[i32]) -> Vec<usize> {
+    let n = data_at(data, 1).clamp(0, PB_BUTTONS as i32) as usize;
+    (0..n).filter_map(|i| usize::try_from(data_at(data, 2 + i)).ok()).collect()
+}
+
 pub(crate) fn draw(host: &dyn ClientHost, block: &str, data: &[i32], draw: &mut dyn DrawContext, o: [f32; 2]) {
     match block {
         CRAFTING_STATION => {
@@ -832,22 +867,12 @@ pub(crate) fn draw(host: &dyn ClientHost, block: &str, data: &[i32], draw: &mut 
             }
             draw.text(&lang(host, "block.tconstruct.part_builder", "Part Builder"), [o[0] + 8.0, o[1] + 6.0], LABEL, false);
             draw.text(&lang(host, "container.inventory", "Inventory"), [o[0] + 8.0, o[1] + 90.0], LABEL, false);
+            // PartInfoPanelScreen: the material's panel right of the screen.
+            super::station_ui::draw_part_builder(host, data, draw, o);
         }
-        TINKER_STATION | TINKERS_ANVIL | SCORCHED_ANVIL => {
-            sprite(draw, TINKER_TEXTURE, o, [0.0, 0.0], [0.0, 0.0, 176.0, 184.0]);
-            for p in tinker_places(host, block).into_iter().flatten() {
-                sprite(draw, TINKER_TEXTURE, o, [p[0] - 1.0, p[1] - 1.0], [194.0, 0.0, 18.0, 18.0]);
-            }
-            let _ = ICONS_TEXTURE;
-            let title = lang(host, &format!("block.{}", block.replace(':', ".")), &words(block.split(':').nth(1).unwrap_or("")));
-            draw.text(&title, [o[0] + 8.0, o[1] + 6.0], LABEL, false);
-            draw.text(&lang(host, "container.inventory", "Inventory"), [o[0] + 8.0, o[1] + 90.0], LABEL, false);
-            // TinkerStationScreen's error (the info panel is not drawn: shown below the menu).
-            let code = [data_at(data, 0), data_at(data, 1), data_at(data, 2), data_at(data, 3)];
-            if let Some(err) = super::modrecipe::error_text(host, code) {
-                draw.text(&err, [o[0], o[1] + 186.0], 0xFFFF_5555, true);
-            }
-        }
+        // The layout buttons, the info panels, the slots per layout and the name box (`station_ui`); the error is in
+        // the info panel, as Java's.
+        TINKER_STATION | TINKERS_ANVIL | SCORCHED_ANVIL => super::station_ui::draw_tinker(host, block, data, draw, o),
         MODIFIER_WORKTABLE => super::modrecipe::draw(host, data, draw, o),
         _ => {}
     }
