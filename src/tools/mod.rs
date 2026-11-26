@@ -487,6 +487,69 @@ mod item_id_tests {
         assert!(bad.is_empty(), "required tag members the mod doesn't register: {bad:?}");
     }
 
+    /// 26.3's data formats where 1.20.1's differ: each of these stopped the shared game at world load or dropped
+    /// data (2026-11-26). Trim materials are `description` + `palette_id` (its palette at
+    /// `textures/palettes/<path>.png`); advancements have no Forge `advancements` wrapper and their predicate fields
+    /// are one object; functions live in `function/`; structure spawns give `count`; atlases name 26.3's trim palettes.
+    #[test]
+    fn data_uses_26_3_formats() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let read = |p: &std::path::Path| -> mod_api::serde_json::Value { mod_api::serde_json::from_str(&std::fs::read_to_string(p).expect("file")).expect("json") };
+        let mut bad = Vec::new();
+        let mut files = Vec::new();
+        json_files(&root.join("data/tconstruct/trim_material"), &mut files);
+        assert!(!files.is_empty(), "no trim materials");
+        for f in &files {
+            let d = read(f);
+            let keys: Vec<&String> = d.as_object().map(|o| o.keys().collect()).unwrap_or_default();
+            if keys.iter().any(|k| *k != "description" && *k != "palette_id") {
+                bad.push(format!("{}: keys {keys:?}", f.display()));
+            }
+            let palette = d["palette_id"].as_str().unwrap_or_default();
+            let (ns, path) = palette.split_once(':').unwrap_or(("", ""));
+            if !root.join(format!("assets/{ns}/textures/palettes/{path}.png")).exists() {
+                bad.push(format!("{}: no palette {palette}", f.display()));
+            }
+        }
+        let mut adv = Vec::new();
+        for ns in std::fs::read_dir(root.join("data")).expect("data").flatten() {
+            json_files(&ns.path().join("advancement"), &mut adv);
+            if ns.path().join("functions").exists() {
+                bad.push(format!("{}: functions/ is function/ since 1.21", ns.path().display()));
+            }
+        }
+        for f in &adv {
+            let d = read(f);
+            if d.get("advancements").is_some() {
+                bad.push(format!("{}: Forge conditional wrapper", f.display()));
+            }
+            for c in d["criteria"].as_object().into_iter().flat_map(|o| o.values()) {
+                for (k, v) in c["conditions"].as_object().into_iter().flatten() {
+                    if v.as_array().is_some_and(|a| a.iter().any(|x| x.get("type").is_some() || x.get("condition").is_some())) {
+                        bad.push(format!("{}: criteria {k} is a list of conditions", f.display()));
+                    }
+                }
+            }
+        }
+        let mut structures = Vec::new();
+        json_files(&root.join("data/tconstruct/worldgen/structure"), &mut structures);
+        for f in &structures {
+            if std::fs::read_to_string(f).unwrap_or_default().contains("\"minCount\"") {
+                bad.push(format!("{}: spawn minCount/maxCount (26.3: count)", f.display()));
+            }
+        }
+        if root.join("assets/minecraft/atlases/armor_trims.json").exists() {
+            bad.push("atlases/armor_trims.json: no such atlas in 26.3".into());
+        }
+        for a in ["blocks", "items"] {
+            let text = std::fs::read_to_string(root.join(format!("assets/minecraft/atlases/{a}.json"))).unwrap_or_default();
+            if text.contains("color_palettes") {
+                bad.push(format!("atlases/{a}.json: 1.20 trim palette ids"));
+            }
+        }
+        assert!(bad.is_empty(), "pre-26.3 data: {bad:?}");
+    }
+
     /// Ids 1.20.1 had and 26.3 renamed or removed. The game refuses a whole world load over one vanilla recipe naming
     /// an unknown item (the shared game, 2026-11-26: `minecraft:chain` in the hanging sign recipes).
     #[test]
