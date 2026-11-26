@@ -449,6 +449,41 @@ mod item_id_tests {
         }
     }
 
+    /// A required tag member the game lacks drops the whole tag, vanilla's included (`minecraft:arrows` lost its
+    /// behaviour while `tconstruct:arrow` wasn't ported). Every Tinkers entity type, menu and creative tab a tag names
+    /// is one this mod registers, or optional.
+    #[test]
+    fn tag_members_are_registered_or_optional() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let own = |dir: &str| -> HashSet<String> {
+            std::fs::read_dir(root.join("tconstruct/sunrise").join(dir))
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".json").map(|n| format!("tconstruct:{n}")))
+                .collect()
+        };
+        let mut bad = Vec::new();
+        for (kind, known) in [("entity_type", own("entity_type")), ("menu", own("menu")), ("creative_mode_tab", own("creative_tab"))] {
+            let mut files = Vec::new();
+            for ns in std::fs::read_dir(&root).expect("data").flatten() {
+                json_files(&ns.path().join("tags").join(kind), &mut files);
+            }
+            for f in files {
+                let doc: mod_api::serde_json::Value = mod_api::serde_json::from_str(&std::fs::read_to_string(&f).expect("tag")).expect("tag json");
+                for v in doc["values"].as_array().into_iter().flatten() {
+                    if let Some(id) = v.as_str()
+                        && id.starts_with("tconstruct:")
+                        && !known.contains(id)
+                    {
+                        bad.push(format!("{}: {id}", f.display()));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "required tag members the mod doesn't register: {bad:?}");
+    }
+
     /// Ids 1.20.1 had and 26.3 renamed or removed. The game refuses a whole world load over one vanilla recipe naming
     /// an unknown item (the shared game, 2026-11-26: `minecraft:chain` in the hanging sign recipes).
     #[test]

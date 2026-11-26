@@ -1,14 +1,26 @@
 {
  "values": [
-  "tconstruct:tool_container",
-  "tconstruct:tinker_chest",
-  "tconstruct:single_item",
+  {
+   "id": "tconstruct:tool_container",
+   "required": false
+  },
+  {
+   "id": "tconstruct:tinker_chest",
+   "required": false
+  },
+  {
+   "id": "tconstruct:single_item",
+   "required": false
+  },
   "tconstruct:crafting_station",
   "tconstruct:part_builder",
   "tconstruct:tinker_station",
   "tconstruct:modifier_worktable",
   "tconstruct:melter",
-  "tconstruct:alloyer",
+  {
+   "id": "tconstruct:alloyer",
+   "required": false
+  },
   "tconstruct:smeltery"
  ]
 }

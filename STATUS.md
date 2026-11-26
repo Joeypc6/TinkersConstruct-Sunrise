@@ -7,10 +7,10 @@ Updated 2026-11-26 by the Tinkers session.
 - **Published:** 3.12.3 (Early Access), pinned to Sunrise Dev 2026-11-24 (f8aa80e). The registry says it doesn't fit
   the current Dev build.
 - **Working copy:** re-pinned to Sunrise Dev 2026-11-26 (ba1f24e). It builds. `cargo sunrise-mod check` is clean,
-  clippy shows warnings only, and the 20 lib tests pass. It is packed and committed locally, not pushed or released.
+  clippy shows warnings only, and the 21 lib tests pass. It is packed and committed locally, not pushed or released.
   The version is bumped to 3.12.4; README, page.toml and the new CHANGELOG.md describe it (the piggyback pack is no
   longer listed as a gap).
-- **Test candidate:** `Z:\AE2Converter-build\shared-test-mods\tconstruct-3.12.4-ba1f24e.smod` (sha256 93617dc3…),
+- **Test candidate:** `Z:\AE2Converter-build\shared-test-mods\tconstruct-3.12.4-ba1f24e.smod` (sha256 46d064ee…),
   3.12.4 with the guide changes and the optional damage-tag entries, for the shared ba1f24e game. Its steps are under "Tinkers' Construct" in `shared-test-mods\TESTS.md`.
 
 ## Changes since 3.12.3

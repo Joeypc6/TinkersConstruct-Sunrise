@@ -1,7 +1,10 @@
 {
  "values": [
   "tconstruct:powdered_snow",
-  "#c:milk",
+  {
+   "id": "#c:milk",
+   "required": false
+  },
   "#tconstruct:blazing_blood",
   "#tconstruct:venom",
   "#tconstruct:molten_glass",

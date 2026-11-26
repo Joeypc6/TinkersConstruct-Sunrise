@@ -17,8 +17,10 @@
   this build, the iron chain melting recipe, ballista, grapple and sweeping edge), turtle scute and mud. Harmonious
   takes any music disc and smithing templates melt again, through Tinkers' own tags, since 26.3 dropped the
   vanilla ones.
-- Entity tags no longer fail over entities the port doesn't have yet (fishing bobber, thrown tools, Tinkers'
-  arrow), and the sky slime and clay island biome tags keep whichever of their vanilla biome tags bind.
+- Tags no longer fail over things the port doesn't have yet. Before, vanilla's `minecraft:arrows` and `frog_food`
+  and the `c:` slime, trident and bobber tags were dropped while Tinkers was installed. Its unported entities
+  (fishing bobber, thrown tools, its arrow, the sky and ender slimes and terracube), menus and creative tabs are
+  optional entries now, and the sky slime and clay island biome tags keep whichever of their vanilla biome tags bind.
 - Fixed a crash at world load on the new build: the slimy chestplate's tank was registered under the wrong item id.
 
 ## 3.12.3

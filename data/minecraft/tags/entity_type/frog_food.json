@@ -1,7 +1,16 @@
 {
  "values": [
-  "tconstruct:sky_slime",
-  "tconstruct:ender_slime",
-  "tconstruct:terracube"
+  {
+   "id": "tconstruct:sky_slime",
+   "required": false
+  },
+  {
+   "id": "tconstruct:ender_slime",
+   "required": false
+  },
+  {
+   "id": "tconstruct:terracube",
+   "required": false
+  }
  ]
 }
