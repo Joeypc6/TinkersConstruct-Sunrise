@@ -51,8 +51,8 @@ Updated 2026-11-26 by the Tinkers session.
 1. Run the stages in the shared ba1f24e game (`bash Z:\AE2Converter-build\tcon-shared-stages.sh`). Then check by
    hand: the piggyback pack, double jump (needs real keys), bucketing, and the smeltery and casting looks.
 2. Fix what the run finds. The user didn't remember specific Tinkers bugs from 2026-11-26.
-3. README and CHANGELOG for the new pin, version 3.12.4. Then ask the coordinator to release (UPLOAD REQUEST);
-   don't release from this session.
+3. README, page.toml and CHANGELOG are done for 3.12.4. If the run finds the piggyback pack still broken, put it back
+   in the known gaps. Then rebuild, and ask the coordinator to release (UPLOAD REQUEST); don't release from here.
 4. Paused, not to restart unasked: effects (Experienced / Ricochet) and the "fancy" rendering.
 5. Open API gaps (`Z:\AE2 Converter\MISSING-APIS.md`):
    - #5174 slime templates
