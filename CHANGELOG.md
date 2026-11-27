@@ -31,6 +31,11 @@
   below, alloys into its own tank (faucets drain it) and has Java's screen with the input tanks, fuel and output.
 - Right-clicking a station, melter, alloyer, heater, smeltery or foundry controller or duct while holding a block
   opens its screen without placing the block for a moment first.
+- Armor abilities: flamewake, glowing, snowdrift, frost walker, pathing and tilling walks, lightspeed and soulspeed;
+  the counters (fiery, freezing, springy, conductive, decay, enderference, revenge, enderclearance, enderdodging,
+  restore, rebuff); depth, recurrent, attacker-based and capped protection, dragonheart, warded, flame barrier and
+  effect immunity; armor looting, revitalizing, entangled; farsighted, nearsighted, the helmet zoom and the scope.
+  Hit reactions apply on the wearer's next tick, and only players wearing the armor get them.
 - More fluid effects on spilling: explosions, breath, freezing, stats and dropped items; effect removal works.
 - Fixed a crash at world load on the new build: the slimy chestplate's tank was registered under the wrong item id.
 - Fixed worlds failing to open: trim materials, trim atlases, advancements, function folders and island mob spawns

@@ -716,7 +716,7 @@ fn face_of(d: usize) -> BlockFace {
 
 /// GlowBlock.addGlow: glow at `p` stuck to `facing`, else the first side that holds it, where the block is replaceable
 /// and isn't glow already.
-fn add_glow(host: &mut dyn ServerHost, level: LevelRef, p: Pos, facing: usize) -> bool {
+pub(crate) fn add_glow(host: &mut dyn ServerHost, level: LevelRef, p: Pos, facing: usize) -> bool {
     let Some(here) = level.block_state(&*host, p) else { return false };
     let name = host.block_state_string(here).unwrap_or_default();
     if name.starts_with(GLOW) || !host.block_states().replaceable(here).unwrap_or(false) || name.starts_with("minecraft:water") || name.starts_with("minecraft:lava") {

@@ -30,10 +30,101 @@ pub(crate) enum DamagePred {
     CanProtect,
     Tag(String),
     Indirect,
+    /// `mantle:damage_type`: that damage type.
+    DamageType(String),
+    /// `mantle:has_entity`: the source names a causing entity.
+    HasEntity,
+    /// `mantle:attacker`: the causing (or direct) entity matches.
+    Attacker { causing: bool, pred: EntPred },
     And(Vec<DamagePred>),
     Or(Vec<DamagePred>),
     Not(Box<DamagePred>),
     Never,
+}
+
+/// The hit as the damage source predicates read it.
+pub(crate) struct HitCx<'a> {
+    pub ty: &'a str,
+    pub causing: i32,
+    pub direct: i32,
+    /// The hit's tag service: the damage type and entity type tags.
+    pub tags: Option<&'a dyn Tags>,
+    pub attacker: Option<Attacker<'a>>,
+    /// The wearer has enderference (no enderdodging).
+    pub wearer_enderference: bool,
+}
+
+/// The hit's causing entity: its id, type and the hit's view of it (when living and lent).
+pub(crate) struct Attacker<'a> {
+    pub id: i32,
+    pub kind: Option<EntityTypeKey>,
+    pub view: Option<LivingView<'a>>,
+}
+
+impl<'a> HitCx<'a> {
+    /// The hit of a `HitHost` hook: its tags and causing entity.
+    pub(crate) fn of(level: &'a dyn HitHost, source: &'a HurtSource<'a>) -> HitCx<'a> {
+        let attacker = (source.causing > 0).then(|| {
+            let view = level.causing();
+            Attacker { id: source.causing, kind: view.as_ref().and_then(LivingView::kind), view }
+        });
+        HitCx { ty: source.damage_type, causing: source.causing, direct: source.direct, tags: Some(level.tags()), attacker, wearer_enderference: false }
+    }
+
+    pub(crate) fn indirect(&self) -> bool {
+        self.causing != self.direct
+    }
+
+    /// OnAttackedModifierHook.isDirectDamage: an entity's own hit, not thorns.
+    pub(crate) fn is_direct(&self) -> bool {
+        self.causing > 0 && self.causing == self.direct && !self.ty.ends_with("thorns")
+    }
+
+    pub(crate) fn has_entity(&self) -> bool {
+        self.causing > 0
+    }
+
+    /// A damage type tag: the hit's tags, else the hand-written copy of 26.3's.
+    pub(crate) fn in_tag(&self, tag: &str) -> bool {
+        let tag = tag.trim_start_matches('#');
+        if let Some(t) = self.tags
+            && let Ok(id) = Identifier::parse(tag)
+            && let Some(k) = t.key(&id)
+            && let Some(b) = t.damage_type_in_tag(self.ty, k.typed())
+        {
+            return b;
+        }
+        in_tag(tag, self.ty)
+    }
+
+    /// TinkerPredicate.matches on the causing entity: no living attacker matches only `any`.
+    pub(crate) fn attacker_matches(&self, p: &EntPred) -> bool {
+        if matches!(p, EntPred::Any) {
+            return true;
+        }
+        let Some(a) = &self.attacker else { return false };
+        let flag = |bit: u8| super::armor_mods::flags_of(a.id).is_some_and(|f| f & bit != 0);
+        match p {
+            EntPred::Any => true,
+            EntPred::Never => false,
+            EntPred::Or(l) => l.iter().any(|x| self.attacker_matches(x)),
+            EntPred::Tag(t) => {
+                let (Some(tags), Some(kind)) = (self.tags, a.kind) else { return false };
+                let Ok(id) = Identifier::parse(t.trim_start_matches('#')) else { return false };
+                let Some(k) = tags.key(&id) else { return false };
+                matches!(tags.entity_types(k.typed()), TagMembers::Members(m) if m.contains(&kind))
+            }
+            EntPred::HasEffect(id) => {
+                let key = md::EFFECT_KEYS.get().and_then(|m| m.get(id.as_str()).copied());
+                a.view.as_ref().zip(key).is_some_and(|(v, k)| v.potion_affected(k))
+            }
+            EntPred::FireImmune => flag(1),
+            EntPred::OnFire => flag(2),
+            EntPred::Sprinting => flag(4),
+            EntPred::Airborne => flag(8),
+            EntPred::Crouching => flag(16),
+        }
+    }
 }
 
 impl DamagePred {
@@ -52,6 +143,9 @@ impl DamagePred {
             "can_protect" => DamagePred::CanProtect,
             "tag" => DamagePred::Tag(v["tag"].as_str().unwrap_or("").to_owned()),
             "is_indirect" => DamagePred::Indirect,
+            "damage_type" => DamagePred::DamageType(md::pattern_mc(v["name"].as_str().unwrap_or(""))),
+            "has_entity" => DamagePred::HasEntity,
+            "attacker" => DamagePred::Attacker { causing: v["which"].as_str() != Some("direct"), pred: EntPred::parse(&v["entity_type"]) },
             "and" => DamagePred::And(list(v)),
             "or" => DamagePred::Or(list(v)),
             "inverted" => DamagePred::Not(Box::new(DamagePred::parse_key(v, "inverted_type"))),
@@ -59,23 +153,37 @@ impl DamagePred {
         }
     }
 
-    fn matches(&self, damage_type: &str, indirect: bool) -> bool {
+    /// Whether the predicate reads the attacker (it can only be decided at the hit).
+    pub(crate) fn reads_attacker(&self) -> bool {
+        match self {
+            DamagePred::Attacker { .. } => true,
+            DamagePred::And(l) | DamagePred::Or(l) => l.iter().any(DamagePred::reads_attacker),
+            DamagePred::Not(p) => p.reads_attacker(),
+            _ => false,
+        }
+    }
+
+    pub(crate) fn matches(&self, cx: &HitCx<'_>) -> bool {
         match self {
             DamagePred::Any => true,
-            DamagePred::CanProtect => !in_tag("minecraft:bypasses_enchantments", damage_type) && !in_tag("minecraft:bypasses_invulnerability", damage_type),
-            DamagePred::Tag(t) => in_tag(t, damage_type),
-            DamagePred::Indirect => indirect,
-            DamagePred::And(l) => l.iter().all(|p| p.matches(damage_type, indirect)),
-            DamagePred::Or(l) => l.iter().any(|p| p.matches(damage_type, indirect)),
-            DamagePred::Not(p) => !p.matches(damage_type, indirect),
+            DamagePred::CanProtect => !cx.in_tag("minecraft:bypasses_enchantments") && !cx.in_tag("minecraft:bypasses_invulnerability"),
+            DamagePred::Tag(t) => cx.in_tag(t),
+            DamagePred::Indirect => cx.indirect(),
+            DamagePred::DamageType(t) => cx.ty == t || cx.ty == t.trim_start_matches("minecraft:"),
+            DamagePred::HasEntity => cx.has_entity(),
+            // The direct entity is the attacker itself for melee; a projectile's own flags aren't noted.
+            DamagePred::Attacker { causing, pred } => (*causing || cx.direct == cx.causing) && cx.attacker_matches(pred),
+            DamagePred::And(l) => l.iter().all(|p| p.matches(cx)),
+            DamagePred::Or(l) => l.iter().any(|p| p.matches(cx)),
+            DamagePred::Not(p) => !p.matches(cx),
             DamagePred::Never => false,
         }
     }
 }
 
-/// The damage type tags the protection modules and the armor wear name (vanilla 26.3's and Tinkers' own files): no
-/// API reads a damage type tag at 514ecf9.
-fn in_tag(tag: &str, t: &str) -> bool {
+/// The damage type tags the protection modules and the armor wear name (vanilla 26.3's and Tinkers' own files), for
+/// a host with no damage type tags (`HitCx::in_tag` asks the hit's tags first).
+pub(crate) fn in_tag(tag: &str, t: &str) -> bool {
     let t = t.strip_prefix("minecraft:").unwrap_or(t);
     let any = |l: &[&str]| l.contains(&t);
     match tag.trim_start_matches('#') {
@@ -112,6 +220,17 @@ pub(crate) struct Worn {
     toughness: f32,
     /// A Tinkers' piece is worn (it wears on hits).
     tinkers: bool,
+    /// The protection cap (ProtectionModifierHook.getProtectionCap: the `protection_cap` attribute x 25, at most 23.75).
+    cap: f32,
+    /// The wearer has enderference.
+    enderference: bool,
+    /// The armor abilities' modules worn now (`armor_mods`).
+    pub(crate) extra: super::armor_mods::Extra,
+}
+
+/// What `f` reads from an entity's worn abilities (noted in its last tick); None without any.
+pub(crate) fn with_extra<R>(entity: i32, f: impl FnOnce(&super::armor_mods::Extra) -> R) -> Option<R> {
+    WORN.with_borrow(|w| w.get(&entity).map(|x| f(&x.extra)))
 }
 
 #[derive(Clone, Copy)]
@@ -173,6 +292,7 @@ pub(crate) fn player_tick(host: &mut dyn ServerHost) {
         }
     });
     let worn = worn(&*host, living);
+    super::armor_mods::tick(host, living, &worn.extra);
     WORN.with_borrow_mut(|m| {
         m.insert(id, worn);
     });
@@ -186,6 +306,8 @@ fn worn(host: &dyn ServerHost, living: LivingRef) -> Worn {
     let mut w = Worn {
         armor: living.attribute_value(host, "minecraft:armor").unwrap_or(0.0) as f32,
         toughness: living.attribute_value(host, "minecraft:armor_toughness").unwrap_or(0.0) as f32,
+        cap: (living.attribute_value(host, super::combat::PROTECTION_CAP).unwrap_or(0.8) as f32 * 25.0).min(23.75),
+        enderference: md::effect_key(host, "tconstruct:enderference").is_some_and(|k| living.effect(host, k).is_some()),
         ..Worn::default()
     };
     for slot in ARMOR_SLOTS {
@@ -199,12 +321,20 @@ fn worn(host: &dyn ServerHost, living: LivingRef) -> Worn {
         }
         let tm = ToolMods::of(host, &stack);
         let view = tm.view(sid(&stack));
-        for (m, _, l) in tm.entries() {
-            for module in &m.modules {
+        for (mid, m, level, l) in super::armor_mods::with_ids(&tm) {
+            for (index, module) in m.modules.iter().enumerate() {
+                if matches!(module, ModModule::Armor(_)) {
+                    let added = super::armor_mods::note(host, &mut w.extra, &tm, &mid, &m, index, level, l, slot, &stack, living, &kind);
+                    w.protection.extend(added);
+                    continue;
+                }
                 let ModModule::Protection { formula, source, wearer, attacker, tool } = module else { continue };
-                // The attacker can't be read at the hit (no entity reads in the damage hook): only modules for any
-                // attacker apply.
-                if !matches!(attacker, EntPred::Any) || !tool.matches(&tm.reg, &view) || !wearer.matches(host, entity, &kind) {
+                if !tool.matches(&tm.reg, &view) || !wearer.matches(host, entity, &kind) {
+                    continue;
+                }
+                // A module reading the attacker is decided at the hit, where the hit lends the attacker.
+                if !matches!(attacker, EntPred::Any) || source.reads_attacker() || formula.reads_attacker() {
+                    super::armor_mods::defer(&mut w.extra, source, attacker, formula, formula.level(l), &stack);
                     continue;
                 }
                 let ctx = |v: &md::Var| super::combat::entity_var(host, v, entity, entity);
@@ -219,7 +349,7 @@ fn worn(host: &dyn ServerHost, living: LivingRef) -> Worn {
 }
 
 /// ToolDamageUtil.damageAnimated on a worn piece.
-fn wear_slot(host: &mut dyn ServerHost, living: LivingRef, slot: EquipmentSlot, amount: i32) {
+pub(crate) fn wear_slot(host: &mut dyn ServerHost, living: LivingRef, slot: EquipmentSlot, amount: i32) {
     let Some(stack) = living.equipment(&*host, slot) else { return };
     if !tool_initialized(&stack) || tool_broken(&stack) || component(&stack, "minecraft:unbreakable").is_some() {
         return;
@@ -261,25 +391,55 @@ fn before_armor(after: f32, armor: f32, toughness: f32) -> f32 {
     (lo + hi) / 2.0
 }
 
-/// `living_incoming_damage` for a player: the worn protection (Java's on top of the armor, as the fork applies the
-/// armor after this hook, the change is made on the damage before armor), and the hit noted for the armor's wear.
-pub(crate) fn incoming_damage(event: &mut LivingIncomingDamageEvent<'_>) {
-    if event.kind != "minecraft:player" || event.cancelled {
-        return;
+/// `living_incoming_damage`: the attacker's worn abilities on its hit; for a player, the worn abilities before the
+/// protection (damage blocks, counters, dodges: true cancels the hit), the worn protection (Java's on top of the
+/// armor, as the fork applies the armor after this hook, the change is made on the damage before armor), capped by
+/// the protection cap, and the hit noted for the armor's wear.
+pub(crate) fn incoming_damage(level: &mut dyn HitHost, event: &mut LivingIncomingDamageEvent<'_>) -> bool {
+    if event.cancelled {
+        return false;
     }
-    let ty = event.source.damage_type;
-    let indirect = event.source.causing != event.source.direct;
-    let bypasses_armor = in_tag("minecraft:bypasses_armor", ty);
+    let level: &dyn HitHost = &*level;
+    let mut cx = HitCx::of(level, event.source);
+    let causing = event.source.causing;
+    if causing > 0 && causing != event.entity {
+        WORN.with_borrow(|w| {
+            if let Some(x) = w.get(&causing) {
+                super::armor_mods::attacker_hit(&x.extra, &cx, causing, event.entity);
+            }
+        });
+    }
+    if event.kind != "minecraft:player" {
+        return false;
+    }
+    let bypasses_armor = cx.in_tag("minecraft:bypasses_armor");
+    let before = event.container.new_damage();
+    let shield = SHIELD.with_borrow(|m| m.get(&event.entity).map(|s| s.0));
+    let victim = level.victim();
     let found = WORN.with_borrow(|w| {
         let e = w.get(&event.entity)?;
-        let value: f32 = e.protection.iter().filter(|(p, _)| p.matches(ty, indirect)).map(|(_, v)| v).sum();
-        Some((value, e.armor, e.toughness, e.tinkers))
+        cx.wearer_enderference = e.enderference;
+        if super::armor_mods::before_protection(&e.extra, &cx, event.entity, before, shield, event.victim.view) {
+            return Some(None);
+        }
+        let mut value: f32 = e.protection.iter().filter(|(p, _)| p.matches(&cx)).map(|(_, v)| v).sum();
+        for (source, attacker, formula, lvl, stack) in &e.extra.deferred {
+            if !source.matches(&cx) || !cx.attacker_matches(attacker) {
+                continue;
+            }
+            let ctx = |v: &md::Var| match v {
+                md::Var::Entity { attacker: true, .. } => cx.attacker.as_ref()?.view.as_ref().and_then(|a| super::armor_mods::view_var(a, v)),
+                _ => victim.as_ref().and_then(|a| super::armor_mods::view_var(a, v)),
+            };
+            value += formula.apply_ctx(&[*lvl, 0.0], stack, &ctx);
+        }
+        Some(Some((value, e.armor, e.toughness, e.tinkers, e.cap)))
     });
-    let Some((value, armor, toughness, tinkers)) = found else { return };
-    let before = event.container.new_damage();
+    let Some(found) = found else { return false };
+    let Some((value, armor, toughness, tinkers, cap)) = found else { return true };
     if value != 0.0 && before > 0.0 {
         let mut damage = if bypasses_armor { before } else { after_armor(before, armor, toughness) };
-        damage *= 1.0 - value.clamp(-20.0, 20.0) / 25.0;
+        damage *= 1.0 - protection_capped(value, cap) / 25.0;
         let damage = if bypasses_armor { damage } else { before_armor(damage, armor, toughness) };
         if damage.is_finite() {
             let _ = event.container.set_new_damage(damage.max(0.0));
@@ -292,6 +452,31 @@ pub(crate) fn incoming_damage(event: &mut LivingIncomingDamageEvent<'_>) {
             }
             h.push((event.entity, before));
         });
+    }
+    false
+}
+
+/// The protection the hit gets: a positive sum is capped by the protection cap (else 20), as ToolEvents.livingHurt.
+fn protection_capped(value: f32, cap: f32) -> f32 {
+    let cap = if value > 0.0 { cap } else { 20.0 };
+    value.clamp(-20.0, cap)
+}
+
+/// `living_damage_pre` for a player: ModifyDamageModifierHook (adjust damage, recurrent protection).
+pub(crate) fn damage_pre(level: &mut dyn HitHost, event: &mut LivingDamagePreEvent<'_>) {
+    if event.kind != "minecraft:player" {
+        return;
+    }
+    let level: &dyn HitHost = &*level;
+    let cx = HitCx::of(level, event.source);
+    let victim = level.victim();
+    let d = event.container.new_damage();
+    let new = WORN.with_borrow(|w| w.get(&event.entity).map(|e| super::armor_mods::modify_damage(&e.extra, &cx, event.entity, d, victim.as_ref())));
+    if let Some(n) = new
+        && n != d
+        && n.is_finite()
+    {
+        let _ = event.container.set_new_damage(n);
     }
 }
 
@@ -386,5 +571,38 @@ fn soulbound_tick(host: &mut dyn ServerHost, uuid: u128) {
     }
     if let Some(b) = before {
         let _ = p.set_selected_slot(host, b);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cx(ty: &str, causing: i32, direct: i32) -> HitCx<'_> {
+        HitCx { ty, causing, direct, tags: None, attacker: None, wearer_enderference: false }
+    }
+
+    #[test]
+    fn damage_predicates() {
+        let melee = DamagePred::parse(&mod_api::serde_json::json!({ "predicates": ["mantle:can_protect", { "tag": "tconstruct:protection/melee", "type": "mantle:tag" }, { "inverted_type": "mantle:is_indirect", "type": "mantle:inverted" }], "type": "mantle:and" }));
+        assert!(melee.matches(&cx("minecraft:mob_attack", 5, 5)));
+        assert!(!melee.matches(&cx("minecraft:arrow", 5, 9)));
+        let hot = DamagePred::parse(&mod_api::serde_json::json!({ "name": "minecraft:hot_floor", "type": "mantle:damage_type" }));
+        assert!(hot.matches(&cx("minecraft:hot_floor", 0, 0)));
+        let scorch = DamagePred::parse(&mod_api::serde_json::json!({ "predicates": ["mantle:can_protect", { "entity_type": "mantle:fire_immune", "type": "mantle:attacker", "which": "causing" }], "type": "mantle:and" }));
+        assert!(scorch.reads_attacker());
+        // No attacker: only `any` matches it.
+        assert!(!scorch.matches(&cx("minecraft:mob_attack", 0, 0)));
+        let entity = DamagePred::parse(&mod_api::serde_json::json!("mantle:has_entity"));
+        assert!(entity.matches(&cx("minecraft:mob_attack", 3, 3)));
+        assert!(!entity.matches(&cx("minecraft:magic", 0, 0)));
+    }
+
+    #[test]
+    fn protection_cap() {
+        assert_eq!(protection_capped(30.0, 20.0), 20.0);
+        assert_eq!(protection_capped(30.0, 23.75), 23.75);
+        assert_eq!(protection_capped(-30.0, 23.75), -20.0);
+        assert_eq!(protection_capped(5.0, 20.0), 5.0);
     }
 }

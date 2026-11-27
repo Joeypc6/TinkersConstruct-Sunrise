@@ -369,7 +369,7 @@ fn action_target(action: &str, id: &str) -> Option<String> {
 /// ToolActionTransformModule.transform at `p`: the new state with the old one's kept properties, its sound and level
 /// event, the block set. Tilling and flattening need air above (`require_ground`).
 #[allow(clippy::too_many_arguments)]
-fn transform_block(host: &mut dyn ServerHost, level: LevelRef, p: Pos, action: &str, sound: &str, ground: bool, event: i32, with_sound: bool) -> bool {
+pub(crate) fn transform_block(host: &mut dyn ServerHost, level: LevelRef, p: Pos, action: &str, sound: &str, ground: bool, event: i32, with_sound: bool) -> bool {
     let Some(old) = level.block_state(&*host, p) else { return false };
     let id = old.block().id(&*host).unwrap_or_default().to_owned();
     if ground {

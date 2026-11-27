@@ -112,13 +112,13 @@ pub(crate) struct Lv {
 }
 
 impl Lv {
-    fn parse(v: &Value) -> Lv {
+    pub(crate) fn parse(v: &Value) -> Lv {
         let f = |k: &str| v[k].as_f64().unwrap_or(0.0) as f32;
         Lv { flat: f("flat"), each: if v.get("each_level").is_some() { f("each_level") } else { f("count") } }
     }
 
     /// LevelingInt: a plain number is that much a level.
-    fn int(v: &Value) -> Lv {
+    pub(crate) fn int(v: &Value) -> Lv {
         match v.as_f64() {
             Some(n) => Lv { flat: 0.0, each: n as f32 },
             None if v.is_object() => Lv::parse(v),
@@ -140,12 +140,12 @@ pub(crate) struct RandomLv {
 }
 
 impl RandomLv {
-    fn parse(v: &Value) -> RandomLv {
+    pub(crate) fn parse(v: &Value) -> RandomLv {
         let f = |k: &str| v[k].as_f64().unwrap_or(0.0) as f32;
         RandomLv { flat: f("flat"), per_level: f("per_level"), random: f("random") }
     }
 
-    fn at(&self, level: f32) -> f32 {
+    pub(crate) fn at(&self, level: f32) -> f32 {
         self.flat + self.per_level * level + if self.random > 0.0 { rand_f32() * level * self.random } else { 0.0 }
     }
 }
@@ -206,6 +206,8 @@ pub(crate) enum EntVar {
     Temperature,
     /// `tconstruct:equipment_count` over the slots named.
     EquipmentCount(Vec<String>),
+    /// `tconstruct:attribute`: the entity's value of that attribute (26.3's id).
+    Attribute(String),
     Other,
 }
 
@@ -229,6 +231,7 @@ fn parse_var(v: &Value) -> Var {
                 "water" => EntVar::Water,
                 "armor_coverage" => EntVar::ArmorCoverage,
                 "biome_temperature" => EntVar::Temperature,
+                "attribute" => EntVar::Attribute(super::combat::attribute_id(v["attribute"].as_str().unwrap_or("")).unwrap_or_default()),
                 "equipment_count" => EntVar::EquipmentCount(v["slots"].as_array().into_iter().flatten().filter_map(|s| s.as_str().map(str::to_owned)).collect()),
                 _ => EntVar::Other,
             },
@@ -289,6 +292,11 @@ impl Formula {
             })
             .collect();
         Formula { simple: None, ops, vars, builtins: builtins.len() }
+    }
+
+    /// Whether a variable reads the attacker (it can only be read at the hit).
+    pub(crate) fn reads_attacker(&self) -> bool {
+        self.vars.iter().any(|v| matches!(v, Var::Entity { attacker: true, .. }))
     }
 
     /// processLevel: the simple form's value at the level, else the level.
@@ -475,7 +483,7 @@ pub(crate) struct Cond {
 }
 
 impl Cond {
-    fn parse(v: &Value) -> Cond {
+    pub(crate) fn parse(v: &Value) -> Cond {
         let (min, max) = int_range(&v["modifier_level"], 1, 32767);
         Cond { tool: parse_tool_pred(&v["tool"], "type"), min, max }
     }
@@ -542,6 +550,8 @@ pub(crate) enum ModModule {
     Harvest,
     /// AutosmeltModule (3D): `extra_drop_chance`.
     Autosmelt { chance: f32 },
+    /// The armor abilities (protection extras, walkers, counters, equip changes, view): `armor_mods`.
+    Armor(Box<super::armor_mods::ArmorModule>),
     Other,
 }
 
@@ -687,7 +697,9 @@ fn parse_module(v: &Value) -> ModModule {
         }
         "autosmelt" => ModModule::Autosmelt { chance: v["extra_drop_chance"].as_f64().unwrap_or(0.0) as f32 },
         "lifesteal" => ModModule::Lifesteal { percent: Lv::parse(&v["percentage"]), level: int_range(&v["modifier_level"], 1, 32767) },
-        _ => ModModule::Other,
+        // SoulSpeedModule: the vanilla enchantment on the boots (EnchantmentModifierHook).
+        "soulspeed" => ModModule::Enchant { name: "minecraft:soul_speed".to_owned(), level: Lv::int(v), cond: cond() },
+        k => super::armor_mods::parse(k, v).map_or(ModModule::Other, |a| ModModule::Armor(Box::new(a))),
     }
 }
 
@@ -1351,7 +1363,7 @@ impl ToolMods {
 
 /// The effects the code modifiers use, requested at registration. Any other effect a data modifier names is looked up
 /// by name at run time (`Host::effect_key`, which allocates nothing).
-pub(crate) const EFFECTS: [&str; 14] = [
+pub(crate) const EFFECTS: [&str; 17] = [
     "minecraft:poison",
     "tconstruct:experienced",
     "tconstruct:ricochet",
@@ -1366,6 +1378,9 @@ pub(crate) const EFFECTS: [&str; 14] = [
     "tconstruct:bleeding",
     "tconstruct:momentum_harvest",
     "tconstruct:insatiable_melee",
+    "tconstruct:momentum_armor",
+    "minecraft:regeneration",
+    "minecraft:fire_resistance",
 ];
 pub(crate) static EFFECT_KEYS: std::sync::OnceLock<HashMap<&'static str, EffectKey>> = std::sync::OnceLock::new();
 

@@ -4,6 +4,7 @@
 
 pub(crate) mod action;
 pub(crate) mod armor;
+pub(crate) mod armor_mods;
 pub(crate) mod armor_looks;
 pub(crate) mod combat;
 pub(crate) mod data;

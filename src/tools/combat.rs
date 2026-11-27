@@ -24,6 +24,8 @@ pub(crate) const EXP_MULT: &str = "tconstruct:player.experience_multiplier";
 pub(crate) const KB_MULT: &str = "tconstruct:generic.knockback_multiplier";
 /// The gold the wearer counts as wearing (the chrysophilite modifier), read by the loot rules.
 pub(crate) const CHRYSOPHILITE: &str = "tconstruct:generic.chrysophilite";
+/// TinkerAttributes.PROTECTION_CAP: the cap of the armor's protection, as a fraction (0.8 is vanilla's 20 of 25).
+pub(crate) const PROTECTION_CAP: &str = "tconstruct:generic.protection_cap";
 const EXPERIENCED: &str = "tconstruct:experienced";
 const RICOCHET: &str = "tconstruct:ricochet";
 
@@ -49,7 +51,13 @@ pub(crate) fn register(r: &mut dyn Registrar) {
     if let Err(e) = r.declare_attribute("generic.chrysophilite", 0.0, 0.0, 2048.0, true, Sentiment::Positive, AttributeTooltip::default()) {
         eprintln!("Tinkers' Construct: attribute {CHRYSOPHILITE} refused: {e:?}");
     }
-    if let Err(e) = r.modify_entity_attributes("minecraft:player", vec![(EXP_MULT.to_owned(), None), (KB_MULT.to_owned(), None), (CHRYSOPHILITE.to_owned(), None)]) {
+    if let Err(e) = r.declare_attribute("generic.protection_cap", 0.8, 0.0, 0.95, true, Sentiment::Positive, AttributeTooltip::default()) {
+        eprintln!("Tinkers' Construct: attribute {PROTECTION_CAP} refused: {e:?}");
+    }
+    if let Err(e) = r.modify_entity_attributes(
+        "minecraft:player",
+        vec![(EXP_MULT.to_owned(), None), (KB_MULT.to_owned(), None), (CHRYSOPHILITE.to_owned(), None), (PROTECTION_CAP.to_owned(), None)],
+    ) {
         eprintln!("Tinkers' Construct: the player's attributes refused: {e:?}");
     }
 }
@@ -57,9 +65,9 @@ pub(crate) fn register(r: &mut dyn Registrar) {
 // ---- Attributes
 
 /// A Forge/1.20 attribute id as 26.3 names it; None for the Tinkers' attributes the fork has no use for yet.
-fn attribute_id(java: &str) -> Option<String> {
+pub(crate) fn attribute_id(java: &str) -> Option<String> {
     Some(match java {
-        EXP_MULT | KB_MULT | CHRYSOPHILITE => java.to_owned(),
+        EXP_MULT | KB_MULT | CHRYSOPHILITE | PROTECTION_CAP => java.to_owned(),
         "forge:entity_gravity" => "minecraft:gravity".to_owned(),
         "forge:step_height_addition" => "minecraft:step_height".to_owned(),
         "forge:block_reach" => "minecraft:block_interaction_range".to_owned(),
@@ -446,6 +454,7 @@ pub(crate) fn entity_var(host: &dyn Host, v: &md::Var, attacker: EntityRef, targ
                 _ => return None,
             })
         })),
+        md::EntVar::Attribute(a) => l.attribute_value(host, a)? as f32,
         md::EntVar::Other => return None,
     })
 }

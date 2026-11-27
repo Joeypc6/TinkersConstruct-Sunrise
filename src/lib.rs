@@ -352,12 +352,47 @@ impl Hooks for Mod {
         Flow::Continue
     }
 
-    fn living_incoming_damage(&self, _level: &mut dyn HitHost, event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
+    fn living_incoming_damage(&self, level: &mut dyn HitHost, event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
         let _t = perf::t(perf::LIVING);
         tools::combat::incoming_damage(event);
-        tools::armor::incoming_damage(event);
+        // A worn damage block or a dodge cancels the hit (ToolEvents.livingAttack / livingHurt).
+        if tools::armor::incoming_damage(level, event) {
+            return Flow::Cancel;
+        }
         gadgets::blast_damage(event);
         Flow::Continue
+    }
+
+    /// The worn ModifyDamageModifierHook modules (adjust damage, recurrent protection): ToolEvents.livingDamage.
+    fn living_damage_pre(&self, level: &mut dyn HitHost, event: &mut LivingDamagePreEvent<'_>) {
+        let _t = perf::t(perf::LIVING);
+        tools::armor::damage_pre(level, event);
+    }
+
+    /// EffectImmunityModule: a worn immunity to every level refuses the effect.
+    fn mob_effect_applicable(&self, host: &mut dyn ServerHost, event: &mut MobEffectApplicableEvent) -> Option<EffectApplicable> {
+        tools::armor_mods::applicable(&*host, event)
+    }
+
+    /// EquipmentChangeModifierHook: update health, damage, clear and reduce effects on unequip.
+    fn living_equipment_change(&self, host: &mut dyn ServerHost, event: &mut LivingEquipmentChangeEvent<'_>) {
+        let _t = perf::t(perf::LIVING);
+        tools::armor_mods::equipment_change(host, event);
+    }
+
+    /// ArmorLootingModifierHook: the killer's worn looting.
+    fn enchanted_entity_loot(&self, _host: &mut dyn ServerHost, event: &mut EnchantedEntityLootEvent<'_>) {
+        tools::armor_mods::entity_loot(event);
+    }
+
+    /// EnchantmentModule.ArmorHarvest: the breaker's worn fortune and silk touch.
+    fn enchanted_block_loot(&self, _level: &dyn LevelHost, event: &mut EnchantedBlockLootEvent<'_>) {
+        tools::armor_mods::block_loot(event);
+    }
+
+    /// ModifierClientEvents.handleZoom: fov modules, the helmet's zoom, the scope.
+    fn compute_fov_modifier(&self, host: &dyn ClientHost, event: &mut ComputeFovModifierEvent) {
+        tools::armor_mods::compute_fov(host, event);
     }
 
     /// Shearing with a Tinkers tool, on the server (the old claim swung there: SuccessServer).
