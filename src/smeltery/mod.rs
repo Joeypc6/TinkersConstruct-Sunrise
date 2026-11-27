@@ -142,9 +142,9 @@ pub(crate) fn register(r: &mut dyn Registrar) {
 /// The melter's inputs and the heater's slot (Horizon's container: the menus' slots, dropped when the block goes).
 pub(crate) fn block_entity_container(block: &str) -> Option<ModContainer> {
     if block == MELTER {
-        // MeltingModuleInventory's three inputs, and slot 3: the heater's item lent to the menu (`melter::lend_tick`).
+        // MeltingModuleInventory's three inputs, and slot 3: the menu's linked slot, the heater's (`melter::menu_links`).
         // MelterBlockEntity's ITEM_HANDLER (MeltingModuleInventory) on every side: the three inputs reach the faces;
-        // the lent slot is the menu's alone (no face), but an input and an output too, as main's
+        // the linked slot is the menu's alone (no face, never holding anything), but an input and an output too, as main's
         // `Container.canPlaceItem`/`canTakeItem` read those lists. `can_place_item` keeps the world's inserts to Java's.
         let inputs: Vec<usize> = (0..melter::INPUTS).collect();
         let all: Vec<usize> = (0..=melter::HEATER_SLOT).collect();
@@ -161,7 +161,7 @@ pub(crate) fn block_entity_container(block: &str) -> Option<ModContainer> {
         return Some(ModContainer { slots: 1, faces: std::array::from_fn(|_| vec![0]), inputs: vec![0], outputs: vec![0], insert_rules: Vec::new(), menu: Some(HEATER_MENU.to_owned()) });
     }
     if block == ALLOYER {
-        // AlloyerBlockEntity has no ITEM_HANDLER: its one slot is the heater's item lent to the menu (no face).
+        // AlloyerBlockEntity has no ITEM_HANDLER: its one slot is the menu's linked slot, the heater's (no face).
         return Some(ModContainer { slots: 1, faces: std::array::from_fn(|_| Vec::new()), inputs: vec![0], outputs: vec![0], insert_rules: Vec::new(), menu: Some(ALLOYER_MENU.to_owned()) });
     }
     casting::block_entity_container(block).or_else(|| structure::block_entity_container(block))
@@ -180,18 +180,6 @@ pub(crate) fn block_entity_fluids(block: &str) -> Option<ModFluidTanks> {
 
 pub(crate) fn add_server_reload_listeners(event: &mut AddServerReloadListenersEvent<'_>) {
     containers::add_reload_listener(event);
-}
-
-pub(crate) fn mod_container_viewers(host: &mut dyn ServerHost, event: &mut ModContainerViewersEvent<'_>) {
-    melter::container_viewers(host, event.dimension, event.pos, event.viewers);
-}
-
-pub(crate) fn player_container_open(event: &mut PlayerContainerOpenEvent<'_>) {
-    melter::container_opened(event.dimension, event.player, event.pos, true);
-}
-
-pub(crate) fn player_container_close(dimension: &str, event: &mut PlayerContainerCloseEvent<'_>) {
-    melter::container_opened(dimension, event.player.uuid(), event.pos, false);
 }
 
 /// A tank's fluid kept in its item (TankBlockEntity's drop: "Retains liquid when broken").
@@ -368,7 +356,7 @@ impl BlockEntityPart for Smeltery {
 
     /// Hoppers and droppers through the container's faces, by the rules of Java's ITEM_HANDLER on these blocks (the
     /// `ITEMS` providers keep the same ones): MelterBlockEntity's MeltingModuleInventory takes one item into an empty
-    /// input only (insertItem, getSlotLimit 1), never the heater's lent slot; HeaterBlockEntity's HeaterItemHandler
+    /// input only (insertItem, getSlotLimit 1), never the menu's linked slot; HeaterBlockEntity's HeaterItemHandler
     /// fuels only (isItemValid: burn time over 3).
     fn can_place_item(&self, event: &mut CanPlaceItemEvent<'_>) -> Option<bool> {
         let items = &event.entity.items;

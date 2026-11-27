@@ -1,4 +1,8 @@
 {
   "slots": 1,
-  "data_slots": 4
+  "data_slots": 4,
+  "links": {
+    "from": 0,
+    "count": 1
+  }
 }

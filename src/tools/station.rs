@@ -28,7 +28,7 @@ pub(crate) const SCORCHED_ANVIL: &str = "tconstruct:scorched_anvil";
 pub(crate) const MODIFIER_WORKTABLE: &str = "tconstruct:modifier_worktable";
 pub(crate) const STATIONS: [&str; 6] = [CRAFTING_STATION, PART_BUILDER, TINKER_STATION, TINKERS_ANVIL, SCORCHED_ANVIL, MODIFIER_WORKTABLE];
 
-/// PartBuilderContainerMenu's slots: material, pattern, output, then 54 for the side inventory.
+/// PartBuilderContainerMenu's slots: material, pattern, output, then 54 for the side inventory (`side_inv`).
 const PB_MATERIAL: usize = 0;
 const PB_PATTERN: usize = 1;
 const PB_OUTPUT: usize = 2;
@@ -735,6 +735,10 @@ pub(crate) fn slot_rules(host: &dyn Host, event: &mut MenuSlotRulesEvent<'_>) {
     ensure_ids(host);
     // The slots the station's screen hides (`screen`, for the block at the menu): none on the server's menu.
     let block = if matches!(event.container, MenuContainer::Main) { event.context.pos.and_then(|p| here(host).map(|l| block_id(host, l, p))) } else { None };
+    // The side inventory's slots are its container's (`side_inv`): the engine binds them, Java's slots take anything.
+    if super::side_inv::is_linked(event.menu, event.slot) {
+        return;
+    }
     if matches!(event.container, MenuContainer::Main) {
         let layout = block.as_deref().and_then(|b| screen(host, b));
         crate::refuse_hidden_slot(event, layout.as_ref());

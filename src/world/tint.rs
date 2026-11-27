@@ -90,4 +90,8 @@ pub(crate) fn register_block_tints(event: &mut RegisterBlockTintSourcesEvent<'_>
         let layer = TintLayer::Vanilla(VanillaTint::Constant(0xFF00_0000 | rgb));
         event.sources.register(vec![layer], vec![id(format!("{color}_clear_stained_glass")), id(format!("{color}_clear_stained_glass_pane"))]);
     }
+    // The tinker's chest in TinkersChestBlockEntity.DEFAULT_COLOR: a block tint can't read the block entity's own
+    // colour (`tools::chest`).
+    let chest = TintLayer::Vanilla(VanillaTint::Constant(0xFF00_0000 | crate::tools::chest::DEFAULT_COLOR));
+    event.sources.register(vec![chest], vec![crate::tools::chest::TINKERS_CHEST.to_owned()]);
 }

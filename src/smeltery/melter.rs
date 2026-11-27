@@ -4,14 +4,12 @@
 //! and HeaterBlock.updateShape), the menus (MelterContainerMenu's slots and its four tank buttons), the tanks' clients
 //! and comparators, and the heater's slot shown in the melter's menu.
 //!
-//! The heater's slot in the melter's menu (MelterContainerMenu adds the heater's own slot): a mod menu on the fork shows
-//! one block entity's container (content menus have `links`, but `native_menu_links`, which names the containers behind
-//! them, has no API at 514ecf9), so while a player has the melter's menu open and nobody the heater's, the heater
-//! LENDS its item to the melter: it is moved, not copied, into the melter's slot 3. The item exists in one place at
-//! every moment, so whatever removes either block drops it at most once. While lent the fuel burns from slot 3,
-//! hoppers can't fill the heater and its menu doesn't open; the last viewer closing (or either block going) puts it
-//! back. With no heater below, slot 3 is hidden (the screen leaves it out, so the server's menu has no such slot,
-//! as Java's).
+//! The heater's slot in the melter's menu (MelterContainerMenu adds the heater's own SmartItemHandlerSlot): the
+//! menu's slot 3 (the alloyer's 0) is a linked slot (`links` in the menu files) that `menu_links` binds to the heater
+//! below, so it IS the heater's slot, as Java's: the engine reads, writes and syncs it, hoppers and the heater's own
+//! menu reach the same item. With no heater below the slot is unbound and the screen leaves it out, as Java's menu has
+//! no such slot. Worlds saved while the old port lent the item into the controller's own slot get it back into the
+//! heater on the first tick (`return_old_lent`).
 
 use super::containers::{self, CapTank, NbtTank, TankAccess, Way};
 use super::recipes::{self, find_melting, melting_output};
@@ -36,8 +34,6 @@ pub(crate) type Key = (String, Pos);
 #[derive(Default)]
 pub(crate) struct Runtime {
     melters: HashMap<Key, (u8, i32)>,
-    viewers: HashMap<Key, u32>,
-    openers: HashMap<Key, Vec<u128>>,
     signals: HashMap<Key, i32>,
     tanks: HashMap<Key, Tank>,
     /// The melter whose menu the server is opening (its screen hook hides slot 3 with no heater below).
@@ -193,10 +189,9 @@ pub(crate) fn melter_items(level: &dyn LevelHost, at: BlockSide, state: BlockSta
     offer.offer(|| Box::new(MelterItems { entity }));
 }
 
-/// HeaterItemHandler on every side: fuels only, up to 64; nothing while its item is lent to the melter's menu.
+/// HeaterItemHandler on every side: fuels only, up to 64.
 pub(crate) struct HeaterItems {
     entity: BlockEntityRef,
-    lent: bool,
 }
 
 impl ResourceHandler<ItemResource> for HeaterItems {
@@ -224,7 +219,7 @@ impl ResourceHandler<ItemResource> for HeaterItems {
         Ok((|| {
             let _t = crate::perf::t(crate::perf::CAPS);
             let stack = resource.as_stack();
-            if index != 0 || amount == 0 || self.lent || burn_time(&*host, stack) <= 3 {
+            if index != 0 || amount == 0 || burn_time(&*host, stack) <= 3 {
                 return 0;
             }
             let max = max_stack(&*host, stack).min(HEATER_MAX);
@@ -260,15 +255,8 @@ impl ResourceHandler<ItemResource> for HeaterItems {
 }
 
 pub(crate) fn heater_items(level: &dyn LevelHost, at: BlockSide, state: BlockState, entity: BlockEntityRef, offer: &mut BlockCapabilityOffer<'_, dyn ResourceHandler<ItemResource>>) {
-    let _ = state;
-    // melter_lent, through the provider's level view.
-    let lent = level.block_entity(above(at.pos)).and_then(|e| level.block_entity_data(e)).is_some_and(|d| gi(&d, "hz_lent", 0) != 0);
-    offer.offer(|| Box::new(HeaterItems { entity, lent }));
-}
-
-/// Whether the melter at `pos` has its heater's item lent to its menu (false for one that is ticking now).
-fn melter_lent(host: &dyn Host, level: LevelRef, pos: Pos) -> bool {
-    host.block_entity(level, pos).and_then(|e| e.data(host)).is_some_and(|d| gi(&d, "hz_lent", 0) != 0)
+    let _ = (level, at, state);
+    offer.offer(|| Box::new(HeaterItems { entity }));
 }
 
 // ---- The melter
@@ -400,9 +388,8 @@ fn drop_at(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, stack: ItemStac
 
 /// FuelModule.findFuel / tryLiquidFuel / SolidFuelModule.trySolidFuel: the fuel the block below offers (its tank 0
 /// through `FLUIDS`, else its items through `ITEMS`), its temperature (0 for none); with `consume`, it is taken and
-/// burns from now. The heater's item is in the controller's own slot `slot` (the melter's 3, the alloyer's 0) while it
-/// is lent to the menu.
-pub(crate) fn find_fuel(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fields, s: &mut State, consume: bool, slot: usize) -> i32 {
+/// burns from now.
+pub(crate) fn find_fuel(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, s: &mut State, consume: bool) -> i32 {
     let below = below(pos);
     let all = recipes::recipes(&*host);
     // A liquid fuel: the tank below's fluid, as much as one burn takes.
@@ -427,32 +414,7 @@ pub(crate) fn find_fuel(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e:
     // A solid fuel: the first item below that burns, a quarter of its burn time.
     if let Some(solid) = recipes::solid_fuel(&all) {
         let (temperature, rate) = (solid.temperature, solid.rate);
-        let lent = gi(&e.nbt, "hz_lent", 0) != 0;
-        if lent {
-            if let Some(stack) = e.items[slot].clone() {
-                let time = burn_time(&*host, &stack) / 4;
-                if time > 0 {
-                    if consume {
-                        let remainder = host.item_crafting_remainder(&stack);
-                        e.items[slot] = stack.shrink(1);
-                        if let Some(r) = remainder {
-                            // insertItem into HeaterItemHandler: only what burns goes back in.
-                            let back = burn_time(&*host, &r) > 3 && e.items[slot].is_none();
-                            if back {
-                                e.items[slot] = Some(r);
-                            } else {
-                                drop_at(host, level, below, r);
-                            }
-                        }
-                        s.fuel += time;
-                        s.quality = time;
-                        s.temperature = temperature;
-                        s.rate = rate;
-                    }
-                    return temperature;
-                }
-            }
-        } else if let Some(items) = level.capability(host, &ITEMS, below, None) {
+        if let Some(items) = level.capability(host, &ITEMS, below, None) {
             for i in 0..items.size(host) {
                 let Some(res) = items.resource(host, i) else { continue };
                 let stack = res.as_stack().clone();
@@ -559,15 +521,15 @@ fn melter_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fie
             seen[slot] = kk;
         }
     }
-    lend_tick(host, level, pos, &k, e, HEATER_SLOT);
+    return_old_lent(host, level, pos, e, HEATER_SLOT);
 
     if formed {
         match tick {
             0 => {
                 if s.fuel <= 0 {
-                    let t = find_fuel(host, level, pos, e, &mut s, false, HEATER_SLOT);
+                    let t = find_fuel(host, level, pos, &mut s, false);
                     if (0..INPUTS).any(|i| can_heat_item(&s.modules[i], &e.items[i], t)) {
-                        find_fuel(host, level, pos, e, &mut s, true, HEATER_SLOT);
+                        find_fuel(host, level, pos, &mut s, true);
                     }
                 }
             }
@@ -674,10 +636,10 @@ fn fluid_light(host: &dyn Host, fluid: &str) -> u8 {
     crate::fluids::light(host, fluid)
 }
 
-/// `block_entity_update_tag`: the tank, the inputs' ids and the lent flag.
+/// `block_entity_update_tag`: the tank and the inputs' ids.
 pub(crate) fn update_tag(nbt: &Compound) -> Compound {
     let mut out = Compound::new();
-    for k in ["fluids", "hz_items", "hz_lent"] {
+    for k in ["fluids", "hz_items"] {
         if let Some(v) = nbt.get(&js(k)) {
             out.insert(js(k), v.clone());
         }
@@ -707,8 +669,16 @@ pub(crate) fn level_tick(host: &mut dyn ServerHost) {
 
 // ---- The heater's slot in the melter's menu
 
-fn viewers(k: &Key) -> u32 {
-    with_rt(|r| r.viewers.get(k).copied().unwrap_or(0))
+/// `menu_links`: the melter's slot 3 and the alloyer's slot 0 are the heater's below.
+pub(crate) fn menu_links(host: &mut dyn ServerHost, event: &mut MenuLinksEvent<'_>) {
+    if event.menu != MELTER_MENU && event.menu != ALLOYER_MENU {
+        return;
+    }
+    let Some(level) = host.player(event.player).and_then(|p| p.level(&*host)) else { return };
+    let b = below(event.pos);
+    if block_id(&*host, level, b) == HEATER {
+        event.links.push(b);
+    }
 }
 
 /// `stack` into `h` up to `max`; what doesn't fit.
@@ -731,17 +701,7 @@ fn merge_into(h: &mut Option<ItemStack>, stack: ItemStack, max: u32) -> Option<I
     }
 }
 
-/// An item a player put where it can't stay: back to a player who has the menu open, or out on top.
-fn give_back(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, k: &Key, stack: ItemStack) {
-    match with_rt(|r| r.openers.get(k).and_then(|o| o.first().copied())) {
-        Some(p) => containers::give_player(host, p, stack),
-        None => {
-            let _ = level.spawn_item(host, f64::from(pos[0]) + 0.5, f64::from(pos[1]) + 1.0, f64::from(pos[2]) + 0.5, stack, 10);
-        }
-    }
-}
-
-/// The heater's slot through its block entity (not its `ITEMS`, which refuse while lent).
+/// The heater's slot through its block entity.
 fn heater_slot(host: &dyn Host, level: LevelRef, pos: Pos) -> Option<(BlockEntityRef, Option<ItemStack>)> {
     let e = host.block_entity(level, pos)?;
     let s = e.item_slot(host, 0).ok()?;
@@ -752,136 +712,28 @@ fn set_heater_slot(host: &mut dyn ServerHost, e: BlockEntityRef, stack: Option<I
     host.transaction(|host, tx| if e.set_item_slot(host, tx, 0, stack).unwrap_or(false) { Ok(()) } else { Err(()) }).is_ok()
 }
 
-/// The lent item back into the heater below (what doesn't merge, or all of it with no heater, out on top).
-fn return_lent(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, item: Option<ItemStack>) {
-    let Some(item) = item else { return };
+/// A world saved while the old port lent the heater's item into the controller's own slot `index` (`hz_lent`): the
+/// item goes back into the heater below (what doesn't merge, or all of it with no heater, out on top), once. The slot
+/// is the linked one now and never holds anything else.
+pub(crate) fn return_old_lent(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fields, index: usize) {
+    if gi(&e.nbt, "hz_lent", 0) != 0 {
+        e.nbt.remove(&js("hz_lent"));
+    }
+    let Some(item) = e.items.get_mut(index).and_then(Option::take) else { return };
     let b = below(pos);
     let mut rest = Some(item.clone());
     if block_id(&*host, level, b) == HEATER
-        && let Some((e, mut slot)) = heater_slot(&*host, level, b)
+        && let Some((he, mut slot)) = heater_slot(&*host, level, b)
     {
         let max = max_stack(&*host, &item).min(HEATER_MAX);
-        let left = merge_into(&mut slot, item.clone(), max);
-        if set_heater_slot(host, e, slot) {
+        let left = merge_into(&mut slot, item, max);
+        if set_heater_slot(host, he, slot) {
             rest = left;
         }
     }
     if let Some(r) = rest {
         let _ = level.spawn_item(host, f64::from(pos[0]) + 0.5, f64::from(pos[1]) + 1.0, f64::from(pos[2]) + 0.5, r, 10);
     }
-}
-
-/// Each tick of the melter or alloyer (out of the world): lends, keeps or returns the heater's item, kept in the
-/// controller's slot `index`.
-pub(crate) fn lend_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, k: &Key, e: &mut Fields, index: usize) {
-    let b = below(pos);
-    let heater = block_id(&*host, level, b) == HEATER;
-    let want = heater && viewers(k) > 0 && viewers(&(k.0.clone(), b)) == 0;
-    let slot = e.items[index].take();
-    if gi(&e.nbt, "hz_lent", 0) != 0 {
-        if want {
-            // Still lent: what a player put in passed the slot rule (fuel, 64); anything else goes back.
-            match slot {
-                Some(st) if burn_time(&*host, &st) <= 3 => give_back(host, level, pos, k, st),
-                Some(st) => {
-                    let max = max_stack(&*host, &st).min(HEATER_MAX);
-                    let mut keep = None;
-                    if let Some(rest) = merge_into(&mut keep, st, max) {
-                        give_back(host, level, pos, k, rest);
-                    }
-                    e.items[index] = keep;
-                }
-                None => {}
-            }
-            return;
-        }
-        si(&mut e.nbt, "hz_lent", 0);
-        return_lent(host, level, pos, slot);
-    } else if let Some(st) = slot {
-        // Not lent, so the slot is no one's: a player's item put there goes into the heater if it burns and fits, or
-        // back to the player.
-        let mut rest = Some(st.clone());
-        if heater
-            && burn_time(&*host, &st) > 3
-            && let Some((he, mut hs)) = heater_slot(&*host, level, b)
-        {
-            let max = max_stack(&*host, &st).min(HEATER_MAX);
-            let left = merge_into(&mut hs, st, max);
-            if set_heater_slot(host, he, hs) {
-                rest = left;
-            }
-        }
-        if let Some(r) = rest {
-            give_back(host, level, pos, k, r);
-        }
-    }
-    if want
-        && let Some((he, hs)) = heater_slot(&*host, level, b)
-        && set_heater_slot(host, he, None)
-    {
-        e.items[index] = hs;
-        si(&mut e.nbt, "hz_lent", 1);
-    }
-}
-
-/// The lent item of the melter or alloyer at `pos` back to its heater now (the controller not ticking).
-fn end_lend(host: &mut dyn ServerHost, level: LevelRef, pos: Pos) {
-    let Some(m) = host.block_entity(level, pos) else { return };
-    let block = block_id(&*host, level, pos);
-    let slot = if block == MELTER {
-        HEATER_SLOT
-    } else if block == ALLOYER {
-        super::alloyer::HEATER_SLOT
-    } else {
-        return;
-    };
-    if !m.data(&*host).is_some_and(|d| gi(&d, "hz_lent", 0) != 0) {
-        return;
-    }
-    let item = m.item_slot(&*host, slot as u32).ok().flatten();
-    let mut c = Compound::new();
-    si(&mut c, "hz_lent", 0);
-    let _ = m.merge_data(host, c);
-    let cleared = host.transaction(|host, tx| if m.set_item_slot(host, tx, slot as u32, None).unwrap_or(false) { Ok(()) } else { Err(()) }).is_ok();
-    if cleared {
-        return_lent(host, level, pos, item);
-    }
-}
-
-/// `mod_container_viewers`: who has a melter's, an alloyer's or a heater's menu open; the controller's last viewer
-/// closing returns the heater's item.
-pub(crate) fn container_viewers(host: &mut dyn ServerHost, dimension: &str, pos: Pos, n: u32) {
-    let Some(level) = host.level(dimension) else { return };
-    let block = block_id(&*host, level, pos);
-    if block != MELTER && block != HEATER && block != ALLOYER {
-        return;
-    }
-    with_rt(|r| {
-        if n == 0 {
-            r.viewers.remove(&(dimension.to_owned(), pos));
-        } else {
-            r.viewers.insert((dimension.to_owned(), pos), n);
-        }
-    });
-    if n == 0 && (block == MELTER || block == ALLOYER) {
-        end_lend(host, level, pos);
-    }
-}
-
-/// `player_container_open` / `_close`: who has a melter's menu open, to give back what can't stay in slot 3.
-pub(crate) fn container_opened(dimension: &str, player: u128, pos: Option<Pos>, open: bool) {
-    let Some(pos) = pos else { return };
-    with_rt(|r| {
-        let k = (dimension.to_owned(), pos);
-        let list = r.openers.entry(k.clone()).or_default();
-        list.retain(|p| *p != player);
-        if open {
-            list.push(player);
-        }
-        if list.is_empty() {
-            r.openers.remove(&k);
-        }
-    });
 }
 
 // ---- Clicks
@@ -934,10 +786,6 @@ pub(crate) fn use_block(host: &mut dyn ServerHost, click: &BlockClick<'_>, with_
         };
     }
     if block == HEATER {
-        // The heater's menu doesn't open while its item is lent to the melter's (it is in one place at a time).
-        if melter_lent(&*host, level, above(pos)) {
-            return Some(InteractionResult::Success);
-        }
         let entity = host.block_entity(level, pos)?;
         pad_slots(host, entity, HEATER);
         return match player.open_menu(host, entity) {

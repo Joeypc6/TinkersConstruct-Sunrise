@@ -238,15 +238,21 @@ impl Hooks for Mod {
         smeltery::add_server_reload_listeners(event);
     }
 
-    fn mod_container_viewers(&self, host: &mut dyn ServerHost, event: &mut ModContainerViewersEvent<'_>) {
+    fn mod_container_viewers(&self, _host: &mut dyn ServerHost, event: &mut ModContainerViewersEvent<'_>) {
         let _t = perf::t(perf::OTHER);
-        smeltery::mod_container_viewers(host, event);
         tools::station::viewer_count(event.pos, event.viewers);
+    }
+
+    /// The containers behind the menus' linked slots: the side inventories (crafting station, part builder) and the
+    /// heater below a melter or alloyer.
+    fn menu_links(&self, host: &mut dyn ServerHost, event: &mut MenuLinksEvent<'_>) {
+        let _t = perf::t(perf::OTHER);
+        tools::side_inv::menu_links(host, event);
+        smeltery::melter::menu_links(host, event);
     }
 
     fn player_container_open(&self, _host: &mut dyn ServerHost, event: &mut PlayerContainerOpenEvent<'_>) {
         let _t = perf::t(perf::OTHER);
-        smeltery::player_container_open(event);
         tools::station::container_opened(event.dimension, event.player, event.pos, true);
     }
 
@@ -254,7 +260,6 @@ impl Hooks for Mod {
         let _t = perf::t(perf::OTHER);
         // The close event no longer names the level: the host's level in place is the player's (as AE2 reads it).
         let dimension = host.dimension();
-        smeltery::player_container_close(dimension, event);
         tools::station::container_opened(dimension, event.player.uuid(), event.pos, false);
     }
 
@@ -264,6 +269,7 @@ impl Hooks for Mod {
         tools::combat::autosmelt(event);
         tools::loot::block_drops(level, event);
         tools::combat::block_experience(event);
+        tools::chest::block_drops(level, event);
         smeltery::block_drops(level, event)
     }
 
@@ -459,10 +465,14 @@ impl Hooks for Mod {
     /// The tinker station's and part builder's screen widgets: the layout buttons, the info panels, the name box.
     fn screen_init_post(&self, host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
         tools::station_ui::screen_init(host, event.screen, &mut *event.widgets);
+        tools::side_inv::screen_init(event.screen, &mut *event.widgets);
+        tools::chest::screen_init(event.screen, &mut *event.widgets);
     }
 
     fn screen_closing(&self, _host: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
         tools::station_ui::screen_closing(event.screen);
+        tools::side_inv::screen_closing(event.screen.menu);
+        tools::chest::screen_closing(event.screen.menu);
     }
 
     /// The stations' info panel tooltips, over the screen.
@@ -540,9 +550,10 @@ fn declare_storage(r: &mut dyn Registrar) {
         .chain(casting::TABLES)
         .chain(casting::BASINS)
         .chain(structure::DUCTS)
-        .chain(tools::station::STATIONS);
+        .chain(tools::station::STATIONS)
+        .chain(tools::chest::CHESTS);
     for block in blocks {
-        let container = smeltery::block_entity_container(block).or_else(|| tools::station::container(block));
+        let container = smeltery::block_entity_container(block).or_else(|| tools::station::container(block)).or_else(|| tools::chest::container(block));
         let fluids = smeltery::block_entity_fluids(block);
         if container.is_none() && fluids.is_none() {
             continue;

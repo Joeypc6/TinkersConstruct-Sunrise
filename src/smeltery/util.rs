@@ -428,7 +428,7 @@ pub(crate) fn view_property(level: &dyn LevelHost, state: BlockState, name: &str
 /// declared slot of `block` once, and clearing it, makes the entity hold all of them and leaves its contents as they
 /// were. Called just before every `open_menu` on a block entity (melter, heater, controllers, duct, stations).
 pub(crate) fn pad_slots(host: &mut dyn ServerHost, entity: BlockEntityRef, block: &str) {
-    let Some(c) = crate::smeltery::block_entity_container(block).or_else(|| crate::tools::station::container(block)) else { return };
+    let Some(c) = crate::smeltery::block_entity_container(block).or_else(|| crate::tools::station::container(block)).or_else(|| crate::tools::chest::container(block)) else { return };
     let Some(last) = c.slots.checked_sub(1) else { return };
     if !matches!(entity.item_slot(&*host, last as u32), Ok(None)) {
         return;

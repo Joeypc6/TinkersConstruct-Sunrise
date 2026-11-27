@@ -1,11 +1,11 @@
 //! The scorched alloyer (TinkerSmeltery stage 2B): AlloyerBlockEntity's tick (the 4-tick cycle), its MixerAlloyTank
 //! (the tanks on its sides as the recipe's inputs, its own tank as the output) and SingleAlloyingModule (one recipe,
 //! the last one kept while it still works), its SolidFuelModule (the block below, as the melter's: `melter::find_fuel`),
-//! AlloyerContainerMenu (the heater's slot, lent as the melter's; its tank buttons) and AlloyerScreen (the output
+//! AlloyerContainerMenu (the heater's slot, linked as the melter's; its tank buttons) and AlloyerScreen (the output
 //! tank, the input tanks, the fuel).
 //!
 //! The recipes are the smeltery's (`structure::heat_recipes`, AlloyRecipe's matching in `structure::alloy_match_in`);
-//! the block's `facing`, `in_structure`, `active`, its use, comparator, menu lending and tank drawing are the melter's
+//! the block's `facing`, `in_structure`, `active`, its use, comparator, heater slot link and tank drawing are the melter's
 //! code, which handles both controllers.
 //!
 //! MixerAlloyTank caches its sides' FLUID_HANDLERs and refreshes them on neighborChanged; here the sides are read
@@ -21,7 +21,7 @@ use mod_api::*;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-/// The alloyer's one slot: the heater's item lent to the menu (AlloyerContainerMenu's SmartItemHandlerSlot).
+/// The alloyer's one slot: linked to the heater's below (AlloyerContainerMenu's SmartItemHandlerSlot, `melter::menu_links`).
 pub(crate) const HEATER_SLOT: usize = 0;
 pub(crate) const SLOT_POS: [f32; 2] = [151.0, 32.0];
 /// `#tconstruct:alloyer_tanks`, and the blocks it names in the jar, for where the tag can't be read.
@@ -155,7 +155,7 @@ pub(crate) fn tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut
     }
     // isFormed: the state's `in_structure` (kept by updateShape).
     let formed = level.block_property(&*host, pos, "in_structure").as_deref() == Some("true");
-    melter::lend_tick(host, level, pos, &k, e, HEATER_SLOT);
+    melter::return_old_lent(host, level, pos, e, HEATER_SLOT);
     let rt = with_rt(|r| r.get(&k).copied().unwrap_or_default());
     let mut s = State::fuel_only(gi(&e.nbt, "fuel", 0), rt.quality, gi(&e.nbt, "temperature", 0), gi(&e.nbt, "rate", 0));
     let mut last = rt.last;
@@ -165,12 +165,12 @@ pub(crate) fn tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut
                 // The mixer's temperature is the fuel that could burn; with none burning and a recipe it can make,
                 // that fuel is taken.
                 if s.fuel <= 0 {
-                    let t = melter::find_fuel(host, level, pos, e, &mut s, false, HEATER_SLOT);
+                    let t = melter::find_fuel(host, level, pos, &mut s, false);
                     let (_, inputs) = read_inputs(host, level, pos);
                     let all = structure::heat_recipes(&*host);
                     if let Some(i) = find_recipe(&all.alloys, &inputs, t, &tank_of(&e.nbt), ALLOYER_CAPACITY, last) {
                         last = Some(i);
-                        melter::find_fuel(host, level, pos, e, &mut s, true, HEATER_SLOT);
+                        melter::find_fuel(host, level, pos, &mut s, true);
                     }
                 }
             }

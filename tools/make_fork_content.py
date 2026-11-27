@@ -117,9 +117,12 @@ def stations(files):
     cs = json.loads(files[menu + "crafting_station.json"])
     cs["results"] = []
     cs["crafting"] = {"grid": 0, "size": 3, "result": 9}
+    # The side inventory: the container beside the table (src/tools/side_inv.rs, `menu_links`).
+    cs["links"] = {"from": 10, "count": 54}
     files[menu + "crafting_station.json"] = json.dumps(cs, indent=1).encode()
     pb = json.loads(files[menu + "part_builder.json"])
     pb["data_slots"] = 2 + PB_BUTTONS
+    pb["links"] = {"from": 3, "count": 54}
     files[menu + "part_builder.json"] = json.dumps(pb, indent=1).encode()
     # Stage 3C: the tinker station's and anvils' error (code and three arguments: src/tools/modrecipe.rs Err), the
     # worktable's selection, recipe, message and buttons (WT_HEAD + 2 x WT_BUTTONS).

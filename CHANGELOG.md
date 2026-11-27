@@ -31,6 +31,10 @@
   below, alloys into its own tank (faucets drain it) and has Java's screen with the input tanks, fuel and output.
 - Right-clicking a station, melter, alloyer, heater, smeltery or foundry controller or duct while holding a block
   opens its screen without placing the block for a moment first.
+- The crafting station and part builder show the chest, barrel or other container beside them in a side panel, as
+  in Java. The heater's slot in the melter and alloyer screens is the heater's own slot now, not a lent copy.
+- Tinkers' chests work: the tinker's chest (64 slots, dyeable), part chest and cast chest (256 slots, only parts or
+  casts), with Java's screens and hopper rules. The cast chest keeps its casts when broken.
 - Armor abilities: flamewake, glowing, snowdrift, frost walker, pathing and tilling walks, lightspeed and soulspeed;
   the counters (fiery, freezing, springy, conductive, decay, enderference, revenge, enderclearance, enderdodging,
   restore, rebuff); depth, recurrent, attacker-based and capped protection, dragonheart, warded, flame barrier and

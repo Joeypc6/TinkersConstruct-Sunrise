@@ -6,12 +6,14 @@ pub(crate) mod action;
 pub(crate) mod armor;
 pub(crate) mod armor_mods;
 pub(crate) mod armor_looks;
+pub(crate) mod chest;
 pub(crate) mod combat;
 pub(crate) mod data;
 pub(crate) mod loot;
 pub(crate) mod modifier;
 pub(crate) mod modrecipe;
 pub(crate) mod ranged;
+pub(crate) mod side_inv;
 pub(crate) mod station;
 pub(crate) mod station_ui;
 pub(crate) mod tank;
@@ -64,6 +66,7 @@ pub(crate) struct Tools;
 
 pub(crate) fn register(r: &mut dyn Registrar) {
     combat::register(r);
+    chest::register(r);
     tank::register(r);
     for (ty, blocks) in TYPES {
         let key = r.block_entity_type(ty).blocks(blocks).build();
@@ -186,18 +189,28 @@ impl BlockEntityPart for Tools {
     }
 }
 
-/// The stations' screens, made by the client for each opening of the block's menu (none without the block).
+/// The stations' screens, made by the client for each opening of the block's menu (none without the block). The
+/// crafting station's and part builder's side inventory hangs on the left (`side_inv`): the table's window is drawn,
+/// clicked and hovered from `w` pixels in.
 fn menu_screen(host: &dyn ClientHost, open: MenuScreenOpen<'_>) -> Option<MenuScreen> {
     let block = open.block?.to_owned();
     ensure_ids(host);
-    let layout = station::screen(host, &block)?;
+    let mut layout = station::screen(host, &block)?;
+    let panel = side_inv::open_screen(host, open.menu, open.pos);
+    side_inv::lay_out(open.menu, &mut layout, panel);
+    let w = panel.map_or(0.0, |p| p.width);
     let (draw_block, tip_block) = (block.clone(), block.clone());
     Some(
         MenuScreen::new(layout)
-            .with_draw(move |host, frame, draw| station::draw(host, &draw_block, frame.data, draw, frame.origin))
-            .with_click(move |_host, frame, _right| station::click(&block, frame.data, frame.at))
+            .with_draw(move |host, frame, draw| {
+                if w > 0.0 {
+                    side_inv::draw(host, draw, frame.origin);
+                }
+                station::draw(host, &draw_block, frame.data, draw, [frame.origin[0] + w, frame.origin[1]])
+            })
+            .with_click(move |_host, frame, _right| station::click(&block, frame.data, [frame.at[0] - w, frame.at[1]]))
             .with_tooltip(move |host, frame, _slot, lines| {
-                crate::tooltip_lines(lines, |out| station::tooltip(host, &tip_block, frame.data, frame.at, out))
+                crate::tooltip_lines(lines, |out| station::tooltip(host, &tip_block, frame.data, [frame.at[0] - w, frame.at[1]], out))
             }),
     )
 }
