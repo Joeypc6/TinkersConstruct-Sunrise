@@ -1,3 +1,96 @@
 {
- "template": "minecraft:stone_bricks"
+ "template": "minecraft:stone",
+ "properties": {
+  "hardness": 0.5,
+  "explosion_resistance": 0.5,
+  "sounds": "minecraft:stone",
+  "requires_tool": false,
+  "occludes": false
+ },
+ "state_properties": {
+  "facing": {
+   "type": "enum",
+   "values": [
+    "north",
+    "south",
+    "west",
+    "east",
+    "up",
+    "down"
+   ]
+  }
+ },
+ "default_state": {
+  "facing": "north"
+ },
+ "shapes": {
+  "properties": [
+   "facing"
+  ],
+  "values": {
+   "down": [
+    [
+     0.25,
+     0.9375,
+     0.25,
+     0.75,
+     1,
+     0.75
+    ]
+   ],
+   "up": [
+    [
+     0.25,
+     0,
+     0.25,
+     0.75,
+     0.0625,
+     0.75
+    ]
+   ],
+   "north": [
+    [
+     0.25,
+     0.25,
+     0.9375,
+     0.75,
+     0.75,
+     1
+    ]
+   ],
+   "south": [
+    [
+     0.25,
+     0.25,
+     0,
+     0.75,
+     0.75,
+     0.0625
+    ]
+   ],
+   "west": [
+    [
+     0.9375,
+     0.25,
+     0.25,
+     1,
+     0.75,
+     0.75
+    ]
+   ],
+   "east": [
+    [
+     0,
+     0.25,
+     0.25,
+     0.0625,
+     0.75,
+     0.75
+    ]
+   ]
+  }
+ },
+ "collision_shapes": {
+  "default": []
+ }
 }

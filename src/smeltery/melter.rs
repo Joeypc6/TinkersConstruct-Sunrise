@@ -52,6 +52,17 @@ fn key(host: &dyn Host, pos: Pos) -> Key {
     (host.dimension().to_owned(), pos)
 }
 
+/// A comparator signal kept from outside the tank sync (the proxy tank's): neighbours are told when it changes.
+pub(crate) fn set_signal(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, strength: i32) {
+    let k = key(&*host, pos);
+    let changed = with_rt(|r| r.signals.insert(k, strength) != Some(strength));
+    if changed
+        && let Some(state) = level.block_state(&*host, pos)
+    {
+        let _ = level.update_neighbors(host, pos, state, NeighbourUpdate::OutputSignal);
+    }
+}
+
 pub(crate) fn signal_at(key: &Key) -> i32 {
     with_rt(|r| r.signals.get(key).copied().unwrap_or(0))
 }
@@ -466,6 +477,14 @@ pub(crate) fn tick(host: &mut dyn ServerHost, pos: Pos, entity: &mut Fields) {
         }
         return;
     }
+    if block == super::proxy::PROXY {
+        let mut e = entity.clone();
+        super::proxy::tick(host, level, pos, &mut e);
+        if e.nbt != entity.nbt {
+            entity.nbt = e.nbt;
+        }
+        return;
+    }
     let mut e = entity.clone();
     if block == MELTER {
         melter_tick(host, level, pos, &mut e);
@@ -639,7 +658,7 @@ fn fluid_light(host: &dyn Host, fluid: &str) -> u8 {
 /// `block_entity_update_tag`: the tank and the inputs' ids.
 pub(crate) fn update_tag(nbt: &Compound) -> Compound {
     let mut out = Compound::new();
-    for k in ["fluids", "hz_items"] {
+    for k in ["fluids", "hz_items", "hz_pf", "hz_cap"] {
         if let Some(v) = nbt.get(&js(k)) {
             out.insert(js(k), v.clone());
         }
@@ -657,7 +676,7 @@ pub(crate) fn level_tick(host: &mut dyn ServerHost) {
     let dim = host.dimension().to_owned();
     let keys: Vec<Pos> = with_rt(|r| r.melters.keys().chain(r.signals.keys()).filter(|(d, _)| *d == dim).map(|(_, p)| *p).collect());
     for p in keys {
-        if level.is_loaded(&*host, p) && tank_capacity(&block_id(&*host, level, p)).is_none() {
+        if level.is_loaded(&*host, p) && tank_capacity(&block_id(&*host, level, p)).is_none() && block_id(&*host, level, p) != super::proxy::PROXY {
             let k = (dim.clone(), p);
             with_rt(|r| {
                 r.melters.remove(&k);

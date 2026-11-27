@@ -63,7 +63,8 @@ pub(crate) fn fluid_light(host: &dyn Host, fluid: &str) -> u32 {
 /// The model's `fluid` box in pixels: the melter's upper half, the alloyer's upper 11 pixels
 /// (block_fluids/scorched_alloyer), a tank's whole inside.
 fn fluid_box(block: &str) -> ([f32; 3], [f32; 3]) {
-    if block == MELTER {
+    if block == MELTER || super::cannon::is_cannon(block) {
+        // The cannons' `block_fluids` is `templates/half_tank`: the same upper half as the melter's.
         ([0.08, 8.08, 0.08], [15.92, 15.92, 15.92])
     } else if block == ALLOYER {
         ([0.08, 5.08, 0.08], [15.92, 15.92, 15.92])
@@ -95,6 +96,11 @@ pub(crate) fn submit(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'
     let block = event.block;
     let pos = event.pos;
     let Some(capacity) = tank_capacity(block) else { return };
+    let cannon = super::cannon::is_cannon(block);
+    // TankInventoryBlockEntityRenderer rotates the model's fluid for a vertical cannon: not drawn there.
+    if cannon && host.block_state_string(event.state).is_some_and(|s| s.contains("facing=up") || s.contains("facing=down")) {
+        return;
+    }
     let (fluid, amount) = tank_of(&event.entity.nbt());
     let draw = &mut *event.draw;
     // FluidTankAnimated: a change eases in (RenderUtils.getFluidAmount); the offset is the client's own.
@@ -146,7 +152,7 @@ pub(crate) fn submit(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'
     draw.quad(&flowing, [[x0, y1, z1], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1]], [ux0, v0, ux1, v1], tint);
     draw.quad(&flowing, [[x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1]], [uz0, v0, uz1, v1], tint);
     draw.quad(&flowing, [[x1, y1, z1], [x1, y0, z1], [x1, y0, z0], [x1, y1, z0]], [uz0, v0, uz1, v1], tint);
-    if lantern || (block != MELTER && block != ALLOYER) {
+    if lantern || (block != MELTER && block != ALLOYER && !cannon) {
         // A tank's bottom shows through its glass.
         draw.quad(&still, [[x0, y0, z1], [x0, y0, z0], [x1, y0, z0], [x1, y0, z1]], [from[0], from[2], to[0], to[2]], tint);
     }

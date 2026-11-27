@@ -155,8 +155,9 @@ pub(crate) enum Target {
 
 #[derive(Clone, Copy)]
 pub(crate) struct Ctx {
-    /// The holder (`getEntity`, and `getPlayer` when it is one).
-    pub user: LivingRef,
+    /// The holder (`getEntity`, and `getPlayer` when it is one); none for a fluid cannon's block effects
+    /// (FluidEffectContext.builder(level).block(hit) with no `user`).
+    pub user: Option<LivingRef>,
     pub target: Target,
 }
 
@@ -189,7 +190,7 @@ fn consumes(host: &mut dyn ServerHost, living: LivingRef) -> bool {
 
 /// `breakRestricted` / `placeRestricted`: a player who may not build here (adventure mode).
 fn restricted(host: &mut dyn ServerHost, cx: &Ctx) -> bool {
-    player_of(host, cx.user).is_some_and(|p| !p.may_build(&*host).unwrap_or(true))
+    cx.user.and_then(|u| player_of(host, u)).is_some_and(|p| !p.may_build(&*host).unwrap_or(true))
 }
 
 fn state_at(host: &dyn Host, pos: Pos) -> Option<BlockState> {
@@ -287,7 +288,7 @@ pub(crate) fn apply(host: &mut dyn ServerHost, e: &Value, lv: Lv, cx: &Ctx) -> f
         _ => match cx.target {
             Target::Block { pos, face, point } => block_effect(host, e, ty, lv, cx, pos, face, point),
             Target::Entity(t) => {
-                if tank::apply_leaf(host, e, lv.value, cx.user, t) {
+                if cx.user.is_some_and(|u| tank::apply_leaf(host, e, lv.value, u, t)) {
                     lv.value
                 } else {
                     0.0
@@ -319,7 +320,8 @@ fn block_effect(host: &mut dyn ServerHost, e: &Value, ty: &str, lv: Lv, cx: &Ctx
         "tconstruct:mob_effect_cloud" => mob_effect_cloud(host, e, lv, cx, pos, face, point),
         "tconstruct:weather" => weather(host, lv, pos),
         "tconstruct:explosion" => {
-            if tank::explosion(host, e, lv.value, cx.user, point) {
+            // MobExplosion needs an attacker: a cannon's explosion effect does nothing.
+            if cx.user.is_some_and(|u| tank::explosion(host, e, lv.value, u, point)) {
                 lv.value
             } else {
                 0.0
@@ -597,8 +599,10 @@ fn place_block(host: &mut dyn ServerHost, e: &Value, lv: Lv, cx: &Ctx, pos: Pos,
         }
         return if place_state(host, cx, id, sound, pos, face, point) { 1.0 } else { 0.0 };
     }
+    // The holder's block item: a cannon has no hands, so only a named block is placed from one.
+    let Some(user) = cx.user else { return 0.0 };
     for hand in [Hand::Off, Hand::Main] {
-        let Some(held) = cx.user.hand_item(&*host, hand) else { continue };
+        let Some(held) = user.hand_item(&*host, hand) else { continue };
         let id = sid(&held);
         if host.block_state_id(id).is_none() {
             continue;
@@ -606,10 +610,10 @@ fn place_block(host: &mut dyn ServerHost, e: &Value, lv: Lv, cx: &Ctx, pos: Pos,
         if restricted(host, cx) || !place_state(host, cx, id, sound, pos, face, point) {
             return 0.0;
         }
-        if consumes(host, cx.user) {
+        if consumes(host, user) {
             let left = held.count().saturating_sub(1);
             let rest = if left == 0 { None } else { with_count(&held, left) };
-            let _ = cx.user.set_hand_item(host, hand, rest);
+            let _ = user.set_hand_item(host, hand, rest);
         }
         return 1.0;
     }
@@ -632,9 +636,14 @@ fn place_state(host: &mut dyn ServerHost, cx: &Ctx, id: &str, sound: Option<&str
     pc.hit_pos = BlockPos::new(pos[0], pos[1], pos[2]);
     pc.hit = point;
     pc.replace_clicked = replace_clicked;
-    let e = cx.user.entity();
-    let rot = e.rotation(&*host).unwrap_or([0.0, 0.0]);
-    pc.source = PlacementSource::Player { yaw: rot[0], pitch: rot[1], sneaking: e.is_shift_key_down(&*host).unwrap_or(false) };
+    pc.source = match cx.user.map(|u| u.entity()) {
+        Some(e) => {
+            let rot = e.rotation(&*host).unwrap_or([0.0, 0.0]);
+            PlacementSource::Player { yaw: rot[0], pitch: rot[1], sneaking: e.is_shift_key_down(&*host).unwrap_or(false) }
+        }
+        // A cannon places as a dispenser does, along the face.
+        None => PlacementSource::Directional { direction: direction(face) },
+    };
     let Some(state) = level.state_for_placement(host, base.block(), &pc).ok().flatten() else { return false };
     if !level.can_survive(&*host, target, state).unwrap_or(false) {
         return false;
@@ -666,7 +675,7 @@ fn break_block(host: &mut dyn ServerHost, e: &Value, lv: Lv, cx: &Ctx, pos: Pos)
     if need > lv.value {
         return 0.0;
     }
-    let _ = level.destroy_block(host, pos, true, None, Some(cx.user.entity()), false);
+    let _ = level.destroy_block(host, pos, true, None, cx.user.map(|u| u.entity()), false);
     need
 }
 
@@ -845,7 +854,7 @@ fn mob_effect_cloud(host: &mut dyn ServerHost, e: &Value, lv: Lv, cx: &Ctx, pos:
     nbt.insert(js("WaitTime"), Tag::Int(10));
     nbt.insert(js("Duration"), Tag::Int(600));
     nbt.insert(js("RadiusPerTick"), Tag::Float((-1.0f32 / 600.0).to_bits()));
-    if let Some(u) = cx.user.entity().uuid(host) {
+    if let Some(u) = cx.user.and_then(|u| u.entity().uuid(host)) {
         nbt.insert(js("Owner"), Tag::IntArray(vec![(u >> 96) as i32, (u >> 64) as i32, (u >> 32) as i32, u as i32]));
     }
     let ok = matches!(level.summon(host, "minecraft:area_effect_cloud", point, nbt), Ok(Some(_)));
@@ -913,10 +922,30 @@ fn weather(host: &mut dyn ServerHost, lv: Lv, pos: Pos) -> f32 {
 
 // ---- Particles (FluidParticleData: the fluid's block particles here)
 
-fn fluid_particles(host: &mut dyn ServerHost, fluid: &str, at: [f64; 3], count: i32, spread: [f64; 3], speed: f64) {
+pub(crate) fn fluid_particles(host: &mut dyn ServerHost, fluid: &str, at: [f64; 3], count: i32, spread: [f64; 3], speed: f64) {
     let (Some(key), Some(level)) = (BLOCK_PARTICLE.get().copied(), here(&*host)) else { return };
     let Some(state) = host.block_state_id(fluid) else { return };
     let _ = level.send_particles(host, &ParticleOptions::simple(key), Some(state), at, spread, speed, count);
+}
+
+// ---- Fluid cannons (FluidCannonBlockEntity.shoot)
+
+/// FluidEffectManager.find for a cannon: the amount a level of the fluid's effects costs, and whether it has block
+/// effects and entity effects.
+pub(crate) fn cannon_effects(host: &dyn Host, fluid: &str) -> Option<(i32, bool, bool)> {
+    let doc = tank::find(host, fluid)?;
+    let has = |k: &str| doc[k].as_array().is_some_and(|a| !a.is_empty());
+    Some((doc["fluid"]["amount"].as_i64().unwrap_or(0) as i32, has("block_effects"), has("entity_effects")))
+}
+
+/// FluidEffects.applyToBlock with no user (a cannon's, or its projectile's hit): the fluid's block effects at `pos`, the
+/// level `have` mB reach, at most `power`; the mB spent.
+pub(crate) fn apply_block_effects(host: &mut dyn ServerHost, fluid: &str, have: i32, power: f32, pos: Pos, face: Pos, point: [f64; 3]) -> i32 {
+    let Some(doc) = tank::find(&*host, fluid) else { return 0 };
+    let per = doc["fluid"]["amount"].as_i64().unwrap_or(0) as i32;
+    let list = doc["block_effects"].as_array().cloned().unwrap_or_default();
+    let cx = Ctx { user: None, target: Target::Block { pos, face, point } };
+    apply_list(host, &list, per, have, power, &cx)
 }
 
 // ---- Splashing (SplashingModule)
@@ -967,7 +996,7 @@ pub(crate) fn splash_block(host: &mut dyn ServerHost, event: &UseOnEvent<'_>) ->
     let (mut have, mut targets) = (n, 0);
     let point = event.hit.point;
     let mut hit = |host: &mut dyn ServerHost, pos: Pos, point: [f64; 3], have: &mut i32, targets: &mut i32| {
-        let cx = Ctx { user: living, target: Target::Block { pos, face: event.face, point } };
+        let cx = Ctx { user: Some(living), target: Target::Block { pos, face: event.face, point } };
         let used = apply_list(host, &list, per, *have, level, &cx);
         if used > 0 {
             *targets += 1;
@@ -1008,7 +1037,7 @@ pub(crate) fn splash_entity(host: &mut dyn ServerHost, event: &EntityInteractEve
     let level = lvl as f32;
     let (mut have, mut targets) = (n, 0);
     let mut hit = |host: &mut dyn ServerHost, e: EntityRef, have: &mut i32, targets: &mut i32| {
-        let cx = Ctx { user: living, target: Target::Entity(e) };
+        let cx = Ctx { user: Some(living), target: Target::Entity(e) };
         let used = apply_list(host, &list, per, *have, level, &cx);
         if used > 0 {
             *targets += 1;
@@ -1095,7 +1124,7 @@ fn finish_drinking(host: &mut dyn ServerHost, living: LivingRef, stack: &ItemSta
     let per = doc["fluid"]["amount"].as_i64().unwrap_or(0) as i32;
     let list = doc["entity_effects"].as_array().cloned().unwrap_or_default();
     let strength = md::modifier_level(stack, SLURPING) as f32;
-    let cx = Ctx { user: living, target: Target::Entity(living.entity()) };
+    let cx = Ctx { user: Some(living), target: Target::Entity(living.entity()) };
     let used = apply_list(host, &list, per, n, strength, &cx);
     tlog(&format!("slurping {f} ({n} mB): {used} mB"));
     if used <= 0 || !consumes(host, living) {

@@ -17,12 +17,15 @@
 //!   `state_for_placement` and `update_shape`, comparators from `analog_output`.
 
 pub(crate) mod alloyer;
+pub(crate) mod cannon;
 pub(crate) mod casting;
 pub(crate) mod casting_recipes;
 pub(crate) mod casting_render;
 pub(crate) mod containers;
+pub(crate) mod gauge;
 pub(crate) mod melter;
 pub(crate) mod melting_gen;
+pub(crate) mod proxy;
 pub(crate) mod recipes;
 pub(crate) mod render;
 pub(crate) mod screen;
@@ -97,6 +100,9 @@ pub(crate) fn tank_capacity(block: &str) -> Option<i32> {
     if block == casting::CASTING_TANK {
         return Some(casting::CASTING_TANK_CAPACITY);
     }
+    if let Some(c) = cannon::spec(block) {
+        return Some(c.capacity);
+    }
     TANKS.iter().find(|(b, _)| *b == block).map(|(_, c)| *c)
 }
 
@@ -109,20 +115,26 @@ pub(crate) fn is_tank(block: &str) -> bool {
 pub(crate) struct Smeltery;
 
 pub(crate) fn register(r: &mut dyn Registrar) {
-    let tanks: Vec<&str> = TANKS.iter().map(|(b, _)| *b).chain(LANTERNS.iter().copied()).collect();
-    for (ty, blocks) in [(MELTER_TYPE, vec![MELTER]), (HEATER_TYPE, vec![HEATER]), (TANK_TYPE, tanks), (ALLOYER_TYPE, vec![ALLOYER])] {
+    // FluidCannonBlockEntity extends TankBlockEntity: the cannons are tank block entities here (`tconstruct:fluid_cannon`
+    // in Java) with one more slot.
+    let tanks: Vec<&str> = TANKS.iter().map(|(b, _)| *b).chain(LANTERNS.iter().copied()).chain(cannon::CANNONS.iter().map(|c| c.block)).collect();
+    for (ty, blocks) in [(MELTER_TYPE, vec![MELTER]), (HEATER_TYPE, vec![HEATER]), (TANK_TYPE, tanks), (ALLOYER_TYPE, vec![ALLOYER]), (proxy::PROXY_TYPE, vec![proxy::PROXY])] {
         // Server: the melter, heater and tanks all tick (see Smeltery's tick); client: the melter's and heater's looks.
         let key = r.block_entity_type(ty).blocks(&blocks).ticker_when(crate::compat::client_ticker(render::client_ticks)).build();
         r.block_entity_part(&key, Smeltery).expect("the smeltery's block entity types are native");
         match ty {
             MELTER_TYPE => r.block_entity_capability_before_game(&ITEMS, &key, melter::melter_items),
             HEATER_TYPE => r.block_entity_capability_before_game(&ITEMS, &key, melter::heater_items),
+            proxy::PROXY_TYPE => {
+                r.block_entity_capability_before_game(&FLUIDS, &key, proxy::fluids);
+                r.block_entity_capability_before_game(&ITEMS, &key, proxy::items);
+            }
             _ => {}
         }
         // The block entity part is the blocks' part too (`expand_block_entity_parts`).
         let _ = blocks;
     }
-    for item in [MELTER, HEATER, ALLOYER, containers::COPPER_CAN].iter().chain(TANKS.iter().map(|(b, _)| b)).chain(LANTERNS.iter()) {
+    for item in [MELTER, HEATER, ALLOYER, containers::COPPER_CAN, proxy::PROXY].iter().chain(TANKS.iter().map(|(b, _)| b)).chain(LANTERNS.iter()).chain(cannon::CANNONS.iter().map(|c| &c.block)) {
         let k = r.item_key(item);
         r.item_part(k, Smeltery);
     }
@@ -137,6 +149,7 @@ pub(crate) fn register(r: &mut dyn Registrar) {
     casting::register(r);
     casting_render::register(r);
     structure::register(r);
+    gauge::register(r);
 }
 
 /// The melter's inputs and the heater's slot (Horizon's container: the menus' slots, dropped when the block goes).
@@ -164,6 +177,10 @@ pub(crate) fn block_entity_container(block: &str) -> Option<ModContainer> {
         // AlloyerBlockEntity has no ITEM_HANDLER: its one slot is the menu's linked slot, the heater's (no face).
         return Some(ModContainer { slots: 1, faces: std::array::from_fn(|_| Vec::new()), inputs: vec![0], outputs: vec![0], insert_rules: Vec::new(), menu: Some(ALLOYER_MENU.to_owned()) });
     }
+    if block == proxy::PROXY || cannon::is_cannon(block) {
+        // ProxyItemTank (one item) and FluidCannonItemHandler (up to 64 of anything): one slot, reached from every side.
+        return Some(ModContainer { slots: 1, faces: std::array::from_fn(|_| vec![0]), inputs: vec![0], outputs: vec![0], insert_rules: Vec::new(), menu: None });
+    }
     casting::block_entity_container(block).or_else(|| structure::block_entity_container(block))
 }
 
@@ -185,7 +202,7 @@ pub(crate) fn add_server_reload_listeners(event: &mut AddServerReloadListenersEv
 /// A tank's fluid kept in its item (TankBlockEntity's drop: "Retains liquid when broken").
 pub(crate) fn block_drops(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
     let Some(block) = level.state_block(event.state).map(str::to_owned) else { return Flow::Continue };
-    if !(is_tank(&block) || LANTERNS.contains(&block.as_str()) || block == casting::CASTING_TANK) {
+    if !(is_tank(&block) || LANTERNS.contains(&block.as_str()) || block == casting::CASTING_TANK || cannon::is_cannon(&block)) {
         return Flow::Continue;
     }
     let key = (event.dimension.key().id().to_owned(), [event.pos.x, event.pos.y, event.pos.z]);
@@ -217,7 +234,7 @@ pub(crate) fn right_click_block(host: HostSide, event: &mut RightClickBlockEvent
         // placing its fluid) never runs: the client ends its click as used (the server's click still goes to the block,
         // whose `use_item_on` moves the fluid).
         let sneaking = host.local_player().and_then(|p| p.entity().is_shift_key_down(&*host)).unwrap_or(false);
-        if (block == MELTER || block == ALLOYER || is_tank(&block))
+        if (block == MELTER || block == ALLOYER || is_tank(&block) || cannon::is_cannon(&block) || block == proxy::PROXY)
             && !sneaking
             && event.click.stack.is_some_and(|s| containers::maybe_container(&*host, s))
         {
@@ -251,6 +268,8 @@ pub(crate) fn client_tick(host: &mut dyn ClientHost) {
 }
 
 pub(crate) fn level_tick(host: &mut dyn ServerHost) {
+    cannon::level_tick(host);
+    proxy::level_tick(host);
     melter::level_tick(host);
     alloyer::level_tick(host);
     casting::level_tick(host);
@@ -263,6 +282,9 @@ pub(crate) fn level_tick(host: &mut dyn ServerHost) {
 /// above (heater).
 fn placement(level: &dyn LevelHost, event: &StateForPlacementEvent<'_>) -> Option<Option<BlockState>> {
     let block = level.state_block(event.state)?.to_owned();
+    if cannon::is_cannon(&block) {
+        return cannon::placement(level, event);
+    }
     if block != MELTER && block != HEATER && block != ALLOYER {
         return None;
     }
@@ -306,9 +328,25 @@ impl BlockPart for Smeltery {
         event.output = melter::signal_at(&key);
     }
 
+    fn neighbor_changed(&self, level: &mut dyn LevelWriteHost, event: &mut NeighborChangedEvent) {
+        cannon::neighbor_changed(level, event);
+    }
+
+    fn tick_block(&self, level: &mut dyn LevelWriteHost, event: &mut TickBlockEvent) -> Flow {
+        cannon::tick_block(&*level, event);
+        Flow::Continue
+    }
+
     fn use_item_on(&self, side: HostSide<'_>, event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
-        // Server-only, as before the hook fired on both sides.
-        let HostSide::Server(host) = side else { return None };
+        // The cannon and the proxy tank answer SUCCESS to any hand (FluidCannonBlock.use, ProxyTankBlock.use): the client
+        // predicts it, so a held block isn't placed against them.
+        let host = match side {
+            HostSide::Server(host) => host,
+            HostSide::Client(h) => return is_fixture(&*h, event.click.pos).then_some(InteractionResult::Success),
+        };
+        if let Some(r) = fixture_use(host, event.click) {
+            return Some(r);
+        }
         melter::use_block(host, event.click, true)
     }
 
@@ -317,8 +355,11 @@ impl BlockPart for Smeltery {
         // it never predicts placing the held item while the screen opens.
         let host = match side {
             HostSide::Server(host) => host,
-            HostSide::Client(h) => return melter::opens_screen(&*h, event.click.pos).then_some(InteractionResult::Success),
+            HostSide::Client(h) => return (melter::opens_screen(&*h, event.click.pos) || is_fixture(&*h, event.click.pos)).then_some(InteractionResult::Success),
         };
+        if let Some(r) = fixture_use(host, event.click) {
+            return Some(r);
+        }
         melter::use_block(host, event.click, false)
     }
 }
@@ -344,7 +385,11 @@ impl BlockEntityPart for Smeltery {
     }
 
     fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
-        render::submit(host, event);
+        if event.block == proxy::PROXY {
+            proxy::submit(host, event);
+        } else {
+            render::submit(host, event);
+        }
     }
 
     /// The melter's and heater's flames and smoke run on the client, for every loaded copy (`render::particles`).
@@ -364,6 +409,8 @@ impl BlockEntityPart for Smeltery {
             MELTER_TYPE => Some(event.slot < melter::INPUTS && items.get(event.slot).is_none_or(Option::is_none)),
             HEATER_TYPE => Some(event.slot == 0 && melter::is_known_fuel(event.stack)),
             ALLOYER_TYPE => Some(false),
+            // ProxyItemTank takes one item into its empty slot (isItemValid is the ITEMS handler's).
+            proxy::PROXY_TYPE => Some(event.slot == 0 && items.first().is_none_or(Option::is_none)),
             _ => None,
         }
     }
@@ -402,6 +449,26 @@ impl MenuPart for Smeltery {
             let layout = at.and_then(|(block, p)| screen::layout_for(&block, block_id(host, here(host)?, below(p)) == HEATER));
             crate::refuse_hidden_slot(event, layout.as_ref());
         }
+    }
+}
+
+/// Whether the block clicked is a fluid cannon or the proxy tank (`use` is theirs whatever the hand holds).
+fn is_fixture(host: &dyn Host, pos: Pos) -> bool {
+    let Some(level) = here(host) else { return false };
+    let block = block_id(host, level, pos);
+    cannon::is_cannon(&block) || block == proxy::PROXY
+}
+
+/// FluidCannonBlock.use and ProxyTankBlock.use, on the server.
+fn fixture_use(host: &mut dyn ServerHost, click: &BlockClick<'_>) -> Option<InteractionResult> {
+    let level = here(&*host)?;
+    let block = block_id(&*host, level, click.pos);
+    if cannon::is_cannon(&block) {
+        cannon::use_block(host, click)
+    } else if block == proxy::PROXY {
+        proxy::use_block(host, click)
+    } else {
+        None
     }
 }
 

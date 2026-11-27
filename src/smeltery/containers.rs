@@ -419,7 +419,8 @@ pub(crate) fn register(r: &mut dyn Registrar) {
         Some(Box::new(CopperCan { place: place.clone() }) as Box<dyn ResourceHandler<FluidResource>>)
     });
     let casting_tank = [(super::casting::CASTING_TANK, super::casting::CASTING_TANK_CAPACITY)];
-    for (item, capacity) in super::TANKS.iter().map(|(b, c)| (*b, *c)).chain(LANTERNS.iter().map(|b| (*b, super::LANTERN_CAPACITY))).chain(casting_tank) {
+    let cannons = super::cannon::CANNONS.iter().map(|c| (c.block, c.capacity));
+    for (item, capacity) in super::TANKS.iter().map(|(b, c)| (*b, *c)).chain(LANTERNS.iter().map(|b| (*b, super::LANTERN_CAPACITY))).chain(casting_tank).chain(cannons) {
         r.item_capability_before_game(&ITEM_FLUIDS, item, move |_, place: &ItemPlace| {
             Some(Box::new(TankItem { place: place.clone(), capacity }) as Box<dyn ResourceHandler<FluidResource>>)
         });
@@ -861,6 +862,35 @@ pub(crate) fn fill_item(host: &mut dyn ServerHost, stack: &ItemStack, fluid: &st
     Some((n?, left))
 }
 
+/// `f` on one item of `stack`'s `ITEM_FLUIDS` handler (a scratch place holds the item for the call): its answer and the
+/// container left after it (the proxy tank writes that back). None for an item with no fluid handler.
+pub(crate) fn with_item_fluids<R>(
+    host: &mut dyn ServerHost,
+    stack: &ItemStack,
+    f: impl FnOnce(&mut dyn ServerHost, &Capability<dyn ResourceHandler<FluidResource>>) -> R,
+) -> Option<(R, Option<ItemStack>)> {
+    let one = with_count(stack, 1)?;
+    let (r, left) = with_scratch(host, one, |host, place| place.capability(host, &ITEM_FLUIDS).map(|cap| f(host, &cap)));
+    r.map(|r| (r, left))
+}
+
+/// The item's tank 0 (IFluidHandlerItem.getFluidInTank / getTankCapacity): what it holds and its capacity.
+pub(crate) fn item_fluid_view(host: &mut dyn ServerHost, stack: &ItemStack) -> Option<(Tank, i32)> {
+    with_item_fluids(host, stack, |host, cap| {
+        if cap.size(host) == 0 {
+            return ((None, 0), 0);
+        }
+        let capacity = cap.capacity(host, 0, None).min(i32::MAX as u32) as i32;
+        let n = cap.amount(host, 0) as i32;
+        let fluid = cap.resource(host, 0).and_then(|r| fluid_id(&*host, &r));
+        match fluid {
+            Some(f) if n > 0 => ((Some(f), n), capacity),
+            _ => ((None, 0), capacity),
+        }
+    })
+    .map(|(v, _)| v)
+}
+
 /// The bucket sounds (FluidType's BUCKET_FILL / BUCKET_EMPTY): lava's for lava and Tinkers' hot fluids.
 pub(crate) fn bucket_sound(fluid: &str, filled_item: bool) -> &'static str {
     let hot = fluid == "minecraft:lava" || fluids::table().hot.iter().any(|h| h == fluid);
@@ -967,6 +997,11 @@ pub(crate) fn tooltip(host: &dyn ClientHost, stack: &ItemStack, lines: &mut Vec<
         return;
     }
     let block = id;
+    if block == super::proxy::PROXY {
+        // TooltipBlockItem.
+        block_tooltip(host, "block.tconstruct.scorched_proxy_tank.tooltip", lines);
+        return;
+    }
     if tank_item_capacity(block).is_none() && block != super::MELTER && block != super::HEATER && block != super::ALLOYER {
         return;
     }

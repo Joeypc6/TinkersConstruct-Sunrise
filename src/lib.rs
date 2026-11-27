@@ -10,6 +10,7 @@
 //!   smeltery and foundry multiblocks (2C);
 //! - `tools`: materials, parts and the stations (3A), the modular tools (3B).
 
+mod books;
 mod commands;
 mod compat;
 mod commands_menu;
@@ -180,6 +181,7 @@ impl Hooks for Mod {
         world::island::register(r);
         world::sapling::register(r);
         gadgets::register(r);
+        books::register(r);
         declare_storage(r);
         // `/tconstruct`: the subcommands' argument types and the commands menu's channel.
         commands::register_arguments(r);
@@ -556,6 +558,8 @@ fn declare_storage(r: &mut dyn Registrar) {
         .into_iter()
         .chain(smeltery::TANKS.iter().map(|(b, _)| *b))
         .chain(smeltery::LANTERNS)
+        .chain(smeltery::cannon::CANNONS.iter().map(|c| c.block))
+        .chain([smeltery::proxy::PROXY])
         .chain(casting::TABLES)
         .chain(casting::BASINS)
         .chain(structure::DUCTS)

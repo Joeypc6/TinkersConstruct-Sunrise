@@ -38,6 +38,12 @@
 - Tinker station recipes: part and material swapping, damaging, armor dyeing and trims, and banners on shields.
   Repair kits, bacon/tasty repair and overslime work in the crafting grid. The part builder recycles parts and tools.
   The modifier worktable scrolls when it has more than 16 buttons.
+- Gauges attach to Tinkers' tanks and show their contents; the obsidian gauge draws the fluid level.
+- The proxy tank works: its fluid is the item inside (bucket, can, tank item or tool tank), for faucets, hoppers
+  and comparators.
+- Fluid cannons hold fluid and items and fire on a redstone pulse. Until Sunrise has the fluid projectile
+  (sunrise#6131), a shot applies its fluid's block effects where it lands, and doesn't hit mobs.
+- The six Tinkers books open the W guide at their section.
 - Armor abilities: flamewake, glowing, snowdrift, frost walker, pathing and tilling walks, lightspeed and soulspeed;
   the counters (fiery, freezing, springy, conductive, decay, enderference, revenge, enderclearance, enderdodging,
   restore, rebuff); depth, recurrent, attacker-based and capped protection, dragonheart, warded, flame barrier and

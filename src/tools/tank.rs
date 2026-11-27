@@ -337,7 +337,7 @@ fn apply_to_entity(host: &mut dyn ServerHost, fluid: &str, have: i32, scale: f32
     let Some(doc) = find(&*host, fluid) else { return 0 };
     let per = doc["fluid"]["amount"].as_i64().unwrap_or(0) as i32;
     let list = doc["entity_effects"].as_array().cloned().unwrap_or_default();
-    let cx = super::fluid_fx::Ctx { user: attacker, target: super::fluid_fx::Target::Entity(target) };
+    let cx = super::fluid_fx::Ctx { user: Some(attacker), target: super::fluid_fx::Target::Entity(target) };
     super::fluid_fx::apply_list(host, &list, per, have, scale, &cx)
 }
 
