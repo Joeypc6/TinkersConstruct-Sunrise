@@ -169,10 +169,12 @@ impl Hooks for Mod {
     fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
         // Tinkers' and Mantle's global loot modifiers (tools::loot).
         tools::loot::register(r);
-        for kind in RECIPE_TYPES {
+        for kind in RECIPE_TYPES.iter().filter(|k| !tools::grid_recipes::KINDS.contains(k)) {
             r.register_recipe_type(kind);
             r.register_raw_recipe_serializer(kind, kind);
         }
+        // The crafting grid's repair and overslime recipes: crafting kinds of `minecraft:crafting`.
+        tools::grid_recipes::register(r);
         smeltery::register(r);
         tools::register(r);
         world::island::register(r);
@@ -294,6 +296,7 @@ impl Hooks for Mod {
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _event: &mut ClientTickPostEvent) {
         smeltery::client_tick(host);
+        tools::grid_recipes::warm(&*host);
         gadgets::client_jump_push(host);
     }
 
@@ -465,6 +468,7 @@ impl Hooks for Mod {
     /// The tinker station's and part builder's screen widgets: the layout buttons, the info panels, the name box.
     fn screen_init_post(&self, host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
         tools::station_ui::screen_init(host, event.screen, &mut *event.widgets);
+        tools::modrecipe::screen_init(event.screen, &mut *event.widgets);
         tools::side_inv::screen_init(event.screen, &mut *event.widgets);
         tools::chest::screen_init(event.screen, &mut *event.widgets);
     }
@@ -492,6 +496,7 @@ impl Hooks for Mod {
         if matches!(event.phase, ServerTickPhase::ServerTickEnd { .. }) {
             let _t = perf::t(perf::OTHER);
             tools::tool_inventory::server_tick(host);
+            tools::grid_recipes::warm(&*host);
         }
     }
 

@@ -9,12 +9,14 @@ pub(crate) mod armor_looks;
 pub(crate) mod chest;
 pub(crate) mod combat;
 pub(crate) mod data;
+pub(crate) mod grid_recipes;
 pub(crate) mod loot;
 pub(crate) mod modifier;
 pub(crate) mod modrecipe;
 pub(crate) mod ranged;
 pub(crate) mod side_inv;
 pub(crate) mod station;
+pub(crate) mod station_recipes;
 pub(crate) mod station_ui;
 pub(crate) mod tank;
 pub(crate) mod tool;
@@ -26,7 +28,7 @@ use mod_api::*;
 use station::*;
 
 /// The recipe kinds the clients need (the part builder's screen, the tooltips, the recipe viewer).
-pub(crate) const SYNCED: [&str; 22] = [
+pub(crate) const SYNCED: [&str; 24] = [
     "tconstruct:material",
     "tconstruct:part_builder",
     "tconstruct:item_part_builder",
@@ -51,6 +53,9 @@ pub(crate) const SYNCED: [&str; 22] = [
     // The severing recipes: the recipe viewer's severing category.
     "tconstruct:severing",
     "tconstruct:ageable_severing",
+    // The part builder's recycling: its buttons name the patterns by their index in `station_recipes::Extra`.
+    "tconstruct:part_builder_recycling",
+    "tconstruct:part_builder_tool_recycling",
 ];
 
 /// Java's block entity types: the crafting station's, the part builder's and the tinker station's (the anvils too).

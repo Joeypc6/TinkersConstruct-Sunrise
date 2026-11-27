@@ -163,6 +163,15 @@ pub(crate) fn rand_f32() -> f32 {
     (x >> 40) as f32 / (1u64 << 24) as f32
 }
 
+/// `f` with the random source seeded by `seed`, the source's state restored after: a station's result that rolls
+/// (the tinker station's damaging through reinforced) stays the same while its inputs do, as Java's computes once.
+pub(crate) fn seeded<R>(seed: u64, f: impl FnOnce() -> R) -> R {
+    let old = std::mem::replace(&mut *RNG.lock().unwrap_or_else(|e| e.into_inner()), seed | 1);
+    let r = f();
+    *RNG.lock().unwrap_or_else(|e| e.into_inner()) = old;
+    r
+}
+
 /// ModifierFormula.FallbackFormula for the simple form.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Fallback {
@@ -1483,7 +1492,11 @@ pub(crate) fn tool_damage(host: &dyn Host, stack: &mut ItemStack, mut amount: i3
 
 /// RepairFactorModifierHook: 1, through each `repair` module.
 pub(crate) fn repair_factor(host: &dyn Host, stack: &ItemStack) -> f32 {
-    let tm = ToolMods::of(host, stack);
+    repair_factor_with(&ToolMods::of(host, stack), stack)
+}
+
+/// `repair_factor` with the tool's modifiers already read (the crafting grid's recipes have no host).
+pub(crate) fn repair_factor_with(tm: &ToolMods, stack: &ItemStack) -> f32 {
     let mut factor = 1.0f32;
     for (m, level, l) in tm.entries() {
         for module in &m.modules {

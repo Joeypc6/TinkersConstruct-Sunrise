@@ -355,6 +355,8 @@ pub(crate) fn write_tool(host: &dyn Host, stack: &mut ItemStack, materials: &[St
     }
     let damage = stack.damage() as i32;
     set_tool_damage(stack, damage);
+    // TrimModule: 26.3's `minecraft:trim` follows the trim modifier's persistent ids (gone with the modifier).
+    super::station_recipes::set_trim_component(stack);
     true
 }
 
@@ -632,9 +634,12 @@ fn tooling_cached_melee(stack: &ItemStack) -> bool {
 /// MaterialStatsModule.getRepairAmount: the largest durability of the repairable stat types whose part is of
 /// `material`.
 pub(crate) fn repair_amount(host: &dyn Host, tool: &ItemStack, material: &str) -> f32 {
-    let tools = tooling(host);
+    repair_amount_with(&tooling(host), &materials(host), tool, material)
+}
+
+/// `repair_amount` from tool data already read (the crafting grid's recipes have no host).
+pub(crate) fn repair_amount_with(tools: &Tooling, mats: &Materials, tool: &ItemStack, material: &str) -> f32 {
     let Some(def) = tools.defs.get(sid(tool)) else { return 0.0 };
-    let mats = materials(host);
     let list = tool_materials(tool);
     let mut best = 0.0f32;
     for (i, stat) in def.stat_types.iter().enumerate().take(list.len()) {

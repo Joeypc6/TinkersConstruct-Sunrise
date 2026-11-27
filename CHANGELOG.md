@@ -35,6 +35,9 @@
   in Java. The heater's slot in the melter and alloyer screens is the heater's own slot now, not a lent copy.
 - Tinkers' chests work: the tinker's chest (64 slots, dyeable), part chest and cast chest (256 slots, only parts or
   casts), with Java's screens and hopper rules. The cast chest keeps its casts when broken.
+- Tinker station recipes: part and material swapping, damaging, armor dyeing and trims, and banners on shields.
+  Repair kits, bacon/tasty repair and overslime work in the crafting grid. The part builder recycles parts and tools.
+  The modifier worktable scrolls when it has more than 16 buttons.
 - Armor abilities: flamewake, glowing, snowdrift, frost walker, pathing and tilling walks, lightspeed and soulspeed;
   the counters (fiery, freezing, springy, conductive, decay, enderference, revenge, enderclearance, enderdodging,
   restore, rebuff); depth, recurrent, attacker-based and capped protection, dragonheart, warded, flame barrier and

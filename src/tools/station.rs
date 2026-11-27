@@ -267,19 +267,49 @@ fn reclaim(host: &mut dyn ServerHost, k: &Key, items: &mut [Option<ItemStack>], 
 
 // ---- The part builder (PartBuilderBlockEntity)
 
+/// The part builder's buttons: (data slot code, pattern), the recycling ones (cost 0) first, then the part builder's
+/// recipes by cost and pattern (PartBuilderBlockEntity.getSortedButtons).
+fn pb_buttons(host: &dyn Host, pattern: Option<&ItemStack>, material: Option<&ItemStack>) -> Vec<(i32, String)> {
+    let recipes = material_recipes(host);
+    let extra = super::station_recipes::extra(host);
+    let mut out: Vec<(i32, String)> = super::station_recipes::recycle_buttons(host, pattern, material)
+        .into_iter()
+        .filter_map(|p| Some((super::station_recipes::pattern_code(&extra, &p)?, p)))
+        .collect();
+    let seen: HashSet<String> = out.iter().map(|(_, p)| p.clone()).collect();
+    out.extend(part_builder_buttons(host, pattern, material).into_iter().map(|i| (i as i32, recipes.part_builder[i].pattern.clone())).filter(|(_, p)| !seen.contains(p)));
+    out
+}
+
+/// The pattern a part builder button's data slot code names (a recipe index, or a recycling pattern).
+pub(crate) fn button_pattern(host: &dyn Host, code: usize) -> Option<String> {
+    let code = i32::try_from(code).ok()?;
+    if code >= super::station_recipes::RECYCLE_BASE {
+        return super::station_recipes::code_pattern(&super::station_recipes::extra(host), code).map(str::to_owned);
+    }
+    material_recipes(host).part_builder.get(code as usize).map(|r| r.pattern.clone())
+}
+
 fn part_compute(host: &dyn Host, items: &[Option<ItemStack>], nbt: &Compound) -> (Option<ItemStack>, Vec<Use>, Vec<i32>) {
     let material = items.get(PB_MATERIAL).cloned().flatten();
     let pattern = items.get(PB_PATTERN).cloned().flatten();
     let recipes = material_recipes(host);
     let mats = materials(host);
-    let buttons = part_builder_buttons(host, pattern.as_ref(), material.as_ref());
+    let buttons = pb_buttons(host, pattern.as_ref(), material.as_ref());
     let mut data = vec![-1, buttons.len().min(PB_BUTTONS) as i32];
-    data.extend(buttons.iter().take(PB_BUTTONS).map(|&i| i as i32));
+    data.extend(buttons.iter().take(PB_BUTTONS).map(|(c, _)| *c));
     data.resize(2 + PB_BUTTONS, -1);
     let sel = gs(nbt, "hz_sel").unwrap_or_default();
-    let Some(index) = buttons.iter().position(|&i| recipes.part_builder[i].pattern == sel) else { return (None, Vec::new(), data) };
+    let Some(index) = buttons.iter().position(|(_, p)| *p == sel) else { return (None, Vec::new(), data) };
     data[0] = index as i32;
-    let recipe = &recipes.part_builder[buttons[index]];
+    // PartBuilderRecycle / PartBuilderToolRecycle: a recycling pattern recycles the material slot's item.
+    if buttons[index].0 >= super::station_recipes::RECYCLE_BASE {
+        return match super::station_recipes::recycle_result(host, pattern.as_ref(), material.as_ref(), &sel, (PB_MATERIAL, PB_PATTERN)) {
+            Some((result, uses)) => (Some(result), uses, data),
+            None => (None, Vec::new(), data),
+        };
+    }
+    let recipe = &recipes.part_builder[buttons[index].0 as usize];
     let value = material.as_ref().and_then(|m| material_value(host, m));
     if !recipe.matches(host, &mats, material.as_ref(), value.as_ref()) {
         return (None, Vec::new(), data);
@@ -430,7 +460,8 @@ fn tinker_compute(host: &dyn Host, block: &str, items: &[Option<ItemStack>]) -> 
         None => tool_building(host, &inputs),
         Some(t) => match tool_repair(host, t, &inputs) {
             Some((r, u)) => (Some(r), u),
-            None => match super::modrecipe::modifier_station(host, t, &inputs) {
+            // Material swapping, damaging, dyeing, trims and banners (`station_recipes`), then the modifiers.
+            None => match super::station_recipes::station(host, t, &inputs).or_else(|| super::modrecipe::modifier_station(host, t, &inputs)) {
                 Some(super::modrecipe::Outcome::Done(r, u)) => (Some(r), u),
                 Some(super::modrecipe::Outcome::Fail(e)) => {
                     data = super::modrecipe::station_error(host, &e);
@@ -669,10 +700,9 @@ pub(crate) fn menu_button(host: &mut dyn ServerHost, pos: Pos, id: i32, e: &mut 
     settle_fields(host, pos, e);
     let material = e.items.get(PB_MATERIAL).cloned().flatten();
     let pattern = e.items.get(PB_PATTERN).cloned().flatten();
-    let buttons = part_builder_buttons(&*host, pattern.as_ref(), material.as_ref());
-    if let Some(&i) = usize::try_from(id).ok().and_then(|i| buttons.get(i)) {
-        let p = material_recipes(&*host).part_builder[i].pattern.clone();
-        ss(&mut e.nbt, "hz_sel", &p);
+    let buttons = pb_buttons(&*host, pattern.as_ref(), material.as_ref());
+    if let Some((_, p)) = usize::try_from(id).ok().and_then(|i| buttons.get(i)) {
+        ss(&mut e.nbt, "hz_sel", p);
         settle_fields(host, pos, e);
     }
 }
@@ -712,10 +742,11 @@ pub(crate) fn quick_move(host: &mut dyn ServerHost, pos: Pos, container_slots: u
 static SLOT_ITEMS: Mutex<Option<(HashSet<String>, HashSet<String>)>> = Mutex::new(None);
 
 fn remember_slot_items(host: &dyn Host) {
-    static SEEN: Mutex<(usize, usize)> = Mutex::new((0, 0));
+    static SEEN: Mutex<(usize, usize, usize)> = Mutex::new((0, 0, 0));
     let recipes = material_recipes(host);
     let tools = tooling(host);
-    let key = (std::sync::Arc::as_ptr(&recipes) as usize, std::sync::Arc::as_ptr(&tools) as usize);
+    let extra = super::station_recipes::extra(host);
+    let key = (std::sync::Arc::as_ptr(&recipes) as usize, std::sync::Arc::as_ptr(&tools) as usize, std::sync::Arc::as_ptr(&extra) as usize);
     {
         let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
         if *seen == key {
@@ -723,7 +754,8 @@ fn remember_slot_items(host: &dyn Host) {
         }
         *seen = key;
     }
-    let patterns: HashSet<String> = recipes.part_builder.iter().flat_map(|r| r.pattern_items.iter().cloned()).collect();
+    // The recycling recipes' patterns (the venom bottle) too: PartRecipeCache holds every part builder recipe's.
+    let patterns: HashSet<String> = recipes.part_builder.iter().flat_map(|r| r.pattern_items.iter().cloned()).chain(extra.recycle.iter().flat_map(|r| r.pattern_items().iter().cloned())).collect();
     let modifiable = tools.modifiable.clone();
     *SLOT_ITEMS.lock().unwrap_or_else(|e| e.into_inner()) = Some((patterns, modifiable));
 }
@@ -859,13 +891,12 @@ pub(crate) fn draw(host: &dyn ClientHost, block: &str, data: &[i32], draw: &mut 
             sprite(draw, PART_TEXTURE, o, [126.0, 15.0], [188.0, 0.0, 12.0, 15.0]);
             let selected = data_at(data, 0);
             let buttons = part_buttons_of(data);
-            let recipes = material_recipes(host);
             for (i, &r) in buttons.iter().enumerate() {
                 let p = button_at(i);
                 let v = if i as i32 == selected { 33.0 } else { 15.0 };
                 sprite(draw, PART_TEXTURE, o, p, [176.0, v, 18.0, 18.0]);
-                if let Some(rec) = recipes.part_builder.get(r) {
-                    let (ns, path) = rec.pattern.split_once(':').unwrap_or(("tconstruct", ""));
+                if let Some(pattern) = button_pattern(host, r) {
+                    let (ns, path) = pattern.split_once(':').unwrap_or(("tconstruct", ""));
                     draw.sprite(&format!("{ns}:gui/tinker_pattern/{path}"), [0.0, 0.0, 16.0, 16.0], [o[0] + p[0] + 1.0, o[1] + p[1] + 1.0, 16.0, 16.0], None);
                 }
             }
@@ -901,9 +932,8 @@ pub(crate) fn tooltip(host: &dyn ClientHost, block: &str, data: &[i32], at: [f32
         return;
     }
     let buttons = part_buttons_of(data);
-    let recipes = material_recipes(host);
-    if let Some(r) = (0..buttons.len()).find(|&i| hit(at, button_at(i), 18.0)).and_then(|i| recipes.part_builder.get(buttons[i])) {
-        let (ns, path) = r.pattern.split_once(':').unwrap_or(("tconstruct", ""));
+    if let Some(pattern) = (0..buttons.len()).find(|&i| hit(at, button_at(i), 18.0)).and_then(|i| button_pattern(host, buttons[i])) {
+        let (ns, path) = pattern.split_once(':').unwrap_or(("tconstruct", ""));
         lines.push(lang(host, &format!("pattern.{ns}.{path}"), &lang(host, &format!("item.{ns}.{path}"), &words(path))));
     }
 }

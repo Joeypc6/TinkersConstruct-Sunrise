@@ -44,6 +44,16 @@ pub(crate) enum Err {
     Swapped { id: String },
     TooFew,
     SortTwo,
+    /// MaterialSwappingRecipe's failures: 0 too many parts, 1 too few inputs, 2 invalid material, 3 too few parts,
+    /// 4 no modifiers (`recipe.tconstruct.part_swapping.*`).
+    Swap(i32),
+    /// TinkerStationDamagingRecipe: the tool is broken.
+    Broken,
+    /// ArmorTrimRecipe: the item is in the trim tag but no trim material or pattern.
+    TrimMaterial,
+    TrimPattern,
+    /// BannerModifierRecipe: a clear banner needs a pattern.
+    BannerNoPatterns,
 }
 
 fn slot_index(slot: &str) -> i32 {
@@ -62,6 +72,11 @@ impl Err {
             Err::Swapped { id } => [7, reg.index(id), 0, 0],
             Err::TooFew => [8, 0, 0, 0],
             Err::SortTwo => [9, 0, 0, 0],
+            Err::Swap(k) => [10, *k, 0, 0],
+            Err::Broken => [11, 0, 0, 0],
+            Err::TrimMaterial => [12, 0, 0, 0],
+            Err::TrimPattern => [13, 0, 0, 0],
+            Err::BannerNoPatterns => [14, 0, 0, 0],
         }
     }
 }
@@ -107,6 +122,20 @@ pub(crate) fn error_text(host: &dyn ClientHost, code: [i32; 4]) -> Option<String
         7 => fill(lang(host, "recipe.tconstruct.swappable.already_present", "Tool already contains %s with variant %s"), &[modname(a), String::new()]),
         8 => lang(host, "recipe.tconstruct.enchantment_converting.too_few", "Need to provide more inputs to convert an enchantment of a higher level"),
         9 => lang(host, "recipe.tconstruct.modifier_sorting.not_enough_modifiers", "Tool needs at least two modifiers to sort"),
+        10 => {
+            let (key, en) = match a {
+                0 => ("too_many_parts", "Table is too small to swap parts on this tool"),
+                1 => ("too_few_inputs", "Tool stack size is too small to perform this part swap"),
+                2 => ("invalid_material", "This material cannot be used for this part"),
+                3 => ("too_few_parts", "Attempted to swap too large material index on tool. This indicates a broken datapack."),
+                _ => ("no_modifiers", "Cannot use a tool with upgrades or abilities to swap materials, those must be removed first using a modifier worktable."),
+            };
+            lang(host, &format!("recipe.tconstruct.part_swapping.{key}"), en)
+        }
+        11 => lang(host, "recipe.tconstruct.damaging.broken", "Tool is already broken"),
+        12 => fill(lang(host, "recipe.tconstruct.modifier.armor_trim.invalid_material", "%s is not a valid trim material, this usually indicates an invalid tag"), &[String::new()]),
+        13 => fill(lang(host, "recipe.tconstruct.modifier.armor_trim.invalid_pattern", "%s is not a valid trim pattern, this usually indicates an invalid tag"), &[String::new()]),
+        14 => lang(host, "recipe.tconstruct.banner.clear.no_patterns", "Must have at least one pattern to make the banner clear"),
         _ => return None,
     })
 }
@@ -159,7 +188,7 @@ impl SizedIng {
     }
 }
 
-fn ing_items(host: &dyn Host, v: &Value) -> HashSet<String> {
+pub(crate) fn ing_items(host: &dyn Host, v: &Value) -> HashSet<String> {
     match v {
         Value::Array(a) => a.iter().flat_map(|x| ing_items(host, x)).collect(),
         Value::Object(o) if o.get("type").and_then(Value::as_str) == Some("mantle:fluid_container") => ing_items(host, &v["display"]),
@@ -495,7 +524,7 @@ fn claim(ings: &[SizedIng], inputs: &[Option<ItemStack>]) -> Option<Vec<usize>> 
     used.iter().all(|u| *u).then_some(out)
 }
 
-fn only_ingredient(items: &HashSet<String>, inputs: &[Option<ItemStack>]) -> bool {
+pub(crate) fn only_ingredient(items: &HashSet<String>, inputs: &[Option<ItemStack>]) -> bool {
     let mut found = false;
     for s in inputs.iter().flatten() {
         if !items.contains(sid(s)) {
@@ -506,13 +535,13 @@ fn only_ingredient(items: &HashSet<String>, inputs: &[Option<ItemStack>]) -> boo
     found
 }
 
-fn available(items: &HashSet<String>, inputs: &[Option<ItemStack>], per: i32) -> i32 {
+pub(crate) fn available(items: &HashSet<String>, inputs: &[Option<ItemStack>], per: i32) -> i32 {
     inputs.iter().flatten().filter(|s| items.contains(sid(s))).map(|s| s.count() as i32 * per).sum()
 }
 
 /// IncrementalModifierRecipe.updateInputs: ⌈amount / per⌉ items from the inputs in order, the leftover for the part of
 /// an item not used. Station slot = input + 1.
-fn incremental_uses(items: &HashSet<String>, inputs: &[Option<ItemStack>], amount: i32, per: i32, leftover: Option<&ItemStack>, uses: &mut Vec<Use>) {
+pub(crate) fn incremental_uses(items: &HashSet<String>, inputs: &[Option<ItemStack>], amount: i32, per: i32, leftover: Option<&ItemStack>, uses: &mut Vec<Use>) {
     if amount <= 0 {
         return;
     }
@@ -993,13 +1022,105 @@ const WORKTABLE_TEXTURE: &str = "tconstruct:gui/worktable";
 pub(crate) const WT_PLACES: [[f32; 2]; 4] = [[8.0, 21.0], [8.0, 45.0], [8.0, 67.0], [125.0, 42.0]];
 const LABEL: u32 = 0xFF40_4040;
 
-fn button_at(at: [f32; 2], count: usize) -> Option<usize> {
+/// The button under `at` (its index in all the buttons), the grid scrolled down `rows` rows.
+fn button_at(at: [f32; 2], count: usize, rows: usize) -> Option<usize> {
     let (x, y) = (at[0] - 28.0, at[1] - 15.0);
     if x < 0.0 || y < 0.0 || x >= 72.0 || y >= 72.0 {
         return None;
     }
-    let i = (y / 18.0) as usize * 4 + (x / 18.0) as usize;
-    (i < count.min(16)).then_some(i)
+    let i = ((y / 18.0) as usize + rows) * 4 + (x / 18.0) as usize;
+    (i < count).then_some(i)
+}
+
+/// The rows of buttons past the 4 shown (ModifierWorktableScreen's scroll bar).
+fn hidden_rows(count: usize) -> usize {
+    count.div_ceil(4).saturating_sub(4)
+}
+
+/// The worktable screen's scroll, client side: the rows scrolled, whether the knob is held, the screen's origin and
+/// the button count the last frame drew.
+#[derive(Default)]
+struct WtScroll {
+    rows: usize,
+    drag: bool,
+    origin: [f32; 2],
+    count: usize,
+}
+
+static WT_SCROLL: Mutex<WtScroll> = Mutex::new(WtScroll { rows: 0, drag: false, origin: [0.0, 0.0], count: 0 });
+
+fn wt_scroll<R>(f: impl FnOnce(&mut WtScroll) -> R) -> R {
+    let mut g = WT_SCROLL.lock().unwrap_or_else(|e| e.into_inner());
+    let max = hidden_rows(g.count);
+    g.rows = g.rows.min(max);
+    f(&mut g)
+}
+
+/// The scroll bar's knob from the mouse's height on the bar (15 to 87, the knob 15 tall).
+fn scroll_to(s: &mut WtScroll, y: f32) {
+    let max = hidden_rows(s.count);
+    if max > 0 {
+        let t = ((y - s.origin[1] - 15.0 - 7.5) / 57.0).clamp(0.0, 1.0);
+        s.rows = (t * max as f32).round() as usize;
+    }
+}
+
+/// The scroll bar and the wheel over the buttons (a widget of the worktable's screen).
+struct WtScrollWidget;
+
+impl ScreenWidget for WtScrollWidget {
+    fn bounds(&self) -> [f32; 4] {
+        wt_scroll(|s| [s.origin[0] + 28.0, s.origin[1] + 15.0, 87.0, 72.0])
+    }
+
+    fn mouse_clicked(&mut self, _host: &mut dyn ClientHost, mouse: [f32; 2], button: i32, _modifiers: u32, _double: bool) -> bool {
+        wt_scroll(|s| {
+            let (x, y) = (mouse[0] - s.origin[0], mouse[1] - s.origin[1]);
+            if button != 0 || !(103.0..115.0).contains(&x) || !(15.0..87.0).contains(&y) || hidden_rows(s.count) == 0 {
+                return false;
+            }
+            s.drag = true;
+            scroll_to(s, mouse[1]);
+            true
+        })
+    }
+
+    fn mouse_released(&mut self, _host: &mut dyn ClientHost, _mouse: [f32; 2], _button: i32, _modifiers: u32) -> bool {
+        wt_scroll(|s| std::mem::take(&mut s.drag))
+    }
+
+    fn mouse_dragged(&mut self, _host: &mut dyn ClientHost, mouse: [f32; 2], _button: i32, _delta: [f32; 2], _modifiers: u32) -> bool {
+        wt_scroll(|s| {
+            if s.drag {
+                scroll_to(s, mouse[1]);
+            }
+            s.drag
+        })
+    }
+
+    fn mouse_scrolled(&mut self, _host: &mut dyn ClientHost, _mouse: [f32; 2], scroll: [f64; 2], _modifiers: u32) -> bool {
+        wt_scroll(|s| {
+            let max = hidden_rows(s.count);
+            if max == 0 {
+                return false;
+            }
+            if scroll[1] > 0.0 {
+                s.rows = s.rows.saturating_sub(1);
+            } else if scroll[1] < 0.0 {
+                s.rows = (s.rows + 1).min(max);
+            }
+            true
+        })
+    }
+}
+
+/// `screen_init_post` for the worktable: a new screen starts at the top, the scroll widget added.
+pub(crate) fn screen_init(screen: &ScreenView<'_>, widgets: &mut dyn ScreenWidgets) {
+    if screen.menu != Some(super::station::MODIFIER_WORKTABLE) {
+        return;
+    }
+    wt_scroll(|s| *s = WtScroll { origin: [screen.rect[0], screen.rect[1]], ..WtScroll::default() });
+    widgets.add_widget(Box::new(WtScrollWidget));
 }
 
 fn buttons_of(data: &[i32]) -> Vec<(i32, i32)> {
@@ -1032,15 +1153,25 @@ pub(crate) fn draw(host: &dyn ClientHost, data: &[i32], draw: &mut dyn DrawConte
     draw.sprite(WORKTABLE_TEXTURE, [0.0, 0.0, 176.0, 184.0], [o[0], o[1], 176.0, 184.0], None);
     let reg = md::registry(host);
     let sel = data.first().copied().unwrap_or(-1);
-    for (k, (idx, _)) in buttons_of(data).iter().enumerate().take(16) {
-        let (x, y) = (28.0 + (k % 4) as f32 * 18.0, 15.0 + (k / 4) as f32 * 18.0);
+    let buttons = buttons_of(data);
+    let rows = wt_scroll(|s| {
+        s.count = buttons.len();
+        s.origin = o;
+        s.rows.min(hidden_rows(s.count))
+    });
+    for (k, (idx, _)) in buttons.iter().enumerate().skip(rows * 4).take(16) {
+        let shown = k - rows * 4;
+        let (x, y) = (28.0 + (shown % 4) as f32 * 18.0, 15.0 + (shown / 4) as f32 * 18.0);
         let v = if k as i32 == sel { 33.0 } else { 15.0 };
         draw.sprite(WORKTABLE_TEXTURE, [176.0, v, 18.0, 18.0], [o[0] + x, o[1] + y, 18.0, 18.0], None);
         if let Some(id) = usize::try_from(*idx).ok().and_then(|i| reg.ids.get(i)) {
             draw_icon(draw, id, [o[0] + x + 1.0, o[1] + y + 1.0]);
         }
     }
-    draw.sprite(WORKTABLE_TEXTURE, [188.0, 0.0, 12.0, 15.0], [o[0] + 103.0, o[1] + 15.0, 12.0, 15.0], None);
+    // The scroll bar's knob: at the top, down the bar as the rows scroll.
+    let max = hidden_rows(buttons.len());
+    let knob = if max > 0 { 57.0 * rows as f32 / max as f32 } else { 0.0 };
+    draw.sprite(WORKTABLE_TEXTURE, [188.0, 0.0, 12.0, 15.0], [o[0] + 103.0, o[1] + 15.0 + knob, 12.0, 15.0], None);
     draw.text(&lang(host, "block.tconstruct.modifier_worktable", "Modifier Worktable"), [o[0] + 8.0, o[1] + 6.0], LABEL, false);
     draw.text(&lang(host, "container.inventory", "Inventory"), [o[0] + 8.0, o[1] + 90.0], LABEL, false);
     // The info panel's message (Java's right-hand panel): the error, else the recipe's title, below the menu.
@@ -1068,14 +1199,16 @@ fn work_title(host: &dyn ClientHost, data: &[i32]) -> String {
 }
 
 pub(crate) fn click(data: &[i32], at: [f32; 2]) -> Option<i32> {
-    let b = button_at(at, buttons_of(data).len()).map(|i| i as i32);
+    let rows = wt_scroll(|s| s.rows);
+    let b = button_at(at, buttons_of(data).len(), rows).map(|i| i as i32);
     crate::smeltery::util::tlog(&format!("worktable screen click at {at:?}: {} buttons, button {b:?}", buttons_of(data).len()));
     b
 }
 
 pub(crate) fn tooltip(host: &dyn ClientHost, data: &[i32], at: [f32; 2], lines: &mut Vec<String>) {
     let buttons = buttons_of(data);
-    let Some((idx, level)) = button_at(at, buttons.len()).map(|i| buttons[i]) else { return };
+    let rows = wt_scroll(|s| s.rows);
+    let Some((idx, level)) = button_at(at, buttons.len(), rows).map(|i| buttons[i]) else { return };
     let reg = md::registry(host);
     if let Some(id) = usize::try_from(idx).ok().and_then(|i| reg.ids.get(i)) {
         lines.push(md::level_name(host, &reg, id, level).0);
