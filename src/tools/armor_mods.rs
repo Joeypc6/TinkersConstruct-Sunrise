@@ -782,7 +782,7 @@ fn run_acts(host: &mut dyn ServerHost, wearer: LivingRef, id: i32) {
 }
 
 /// TeleportHelper.randomNearbyTeleport: up to `chances` random spots within `diameter`; the enderman's sound.
-fn random_nearby_teleport(host: &mut dyn ServerHost, living: LivingRef, diameter: i32, chances: i32) -> bool {
+pub(crate) fn random_nearby_teleport(host: &mut dyn ServerHost, living: LivingRef, diameter: i32, chances: i32) -> bool {
     let Some(p) = living.entity().position(&*host) else { return false };
     let d = diameter.max(1);
     for _ in 0..chances.max(1) {

@@ -131,6 +131,7 @@ pub(crate) fn register(r: &mut dyn Registrar) {
         let id: &'static str = Box::leak(id.into_boxed_str());
         r.item_capability_before_game(&ITEM_FLUIDS, id, |_, place: &ItemPlace| Some(Box::new(ToolTank { place: place.clone() }) as Box<dyn ResourceHandler<FluidResource>>));
     }
+    super::fluid_fx::register(r);
 }
 
 // ---- Fluid effects (FluidEffectManager)
@@ -144,7 +145,7 @@ fn effects() -> &'static Vec<Value> {
 }
 
 /// FluidEffectManager.find: the first effects file whose fluid ingredient (a fluid or a fluid tag) holds `fluid`.
-fn find(host: &dyn Host, fluid: &str) -> Option<&'static Value> {
+pub(super) fn find(host: &dyn Host, fluid: &str) -> Option<&'static Value> {
     effects().iter().find(|e| {
         let f = &e["fluid"];
         if let Some(id) = f["fluid"].as_str() {
@@ -154,34 +155,10 @@ fn find(host: &dyn Host, fluid: &str) -> Option<&'static Value> {
     })
 }
 
-/// mantle:fire_immune and its inverse, the predicates the effects test the target with (others pass).
-fn target_ok(host: &dyn Host, target: EntityRef, pred: &Value) -> bool {
-    // `EntityType.fireImmune`, the game's answer for every mob (a mod's too).
-    let fire_immune = || target.fire_immune(host).unwrap_or(false);
-    match pred["type"].as_str() {
-        Some("mantle:fire_immune") => fire_immune(),
-        Some("mantle:inverted") if pred["inverted_type"].as_str() == Some("mantle:fire_immune") => !fire_immune(),
-        _ => true,
-    }
-}
-
-/// One entity effect at `level` (FluidEffect.applyToEntity): true when it acted.
-fn apply(host: &mut dyn ServerHost, effect: &Value, level: f32, attacker: LivingRef, target: EntityRef) -> bool {
+/// One entity effect leaf at `level` (FluidEffect.applyToEntity): true when it acted (the effect then used the whole
+/// level). The combinators, the predicates and the effects shared with blocks are `fluid_fx::apply`'s.
+pub(super) fn apply_leaf(host: &mut dyn ServerHost, effect: &Value, level: f32, attacker: LivingRef, target: EntityRef) -> bool {
     match effect["type"].as_str().unwrap_or("") {
-        "tconstruct:conditional" => target_ok(&*host, target, &effect["target"]) && apply(host, &effect["effect"], level, attacker, target),
-        "tconstruct:scaling" => {
-            // ScalingFluidEffect: the last step at or under the level.
-            let steps = effect["effects"].as_array().cloned().unwrap_or_default();
-            let step = steps.iter().filter(|s| s["level"].as_f64().unwrap_or(0.0) as f32 <= level).last();
-            step.is_some_and(|s| apply(host, &s["effect"], level, attacker, target))
-        }
-        "tconstruct:sequence" => {
-            let mut any = false;
-            for e in effect["effects"].as_array().cloned().unwrap_or_default() {
-                any |= apply(host, &e, level, attacker, target);
-            }
-            any
-        }
         "tconstruct:damage" => {
             let ty = effect["damage_type"]["melee"].as_str().or_else(|| effect["damage_type"].as_str()).unwrap_or("minecraft:generic");
             let amount = effect["damage"].as_f64().unwrap_or(0.0) as f32 * level;
@@ -247,64 +224,7 @@ fn apply(host: &mut dyn ServerHost, effect: &Value, level: f32, attacker: Living
             let n = (effect["amount"].as_f64().unwrap_or(0.0) as f32 * level).round() as i32;
             n > 0 && p.award_stat(host, StatType::Custom, stat, n)
         }
-        // DropItemFluidEffect: drops the item at the target (ModifierUtil.dropItem), only at a full level.
-        "tconstruct:drop_item" => {
-            let (id, count) = match &effect["item"] {
-                Value::String(s) => (s.clone(), 1),
-                o => (o["item"].as_str().or_else(|| o["id"].as_str()).unwrap_or_default().to_owned(), o["count"].as_i64().unwrap_or(1) as i32),
-            };
-            if level < 1.0 || id.is_empty() {
-                return false;
-            }
-            let Some(stack) = new_stack(&id, count.max(1) as u32) else { return false };
-            matches!(target.spawn_at_location(host, stack, 0.0), Ok(Some(_)))
-        }
-        // ExplosionFluidEffect: a CustomExplosion at the target, radius = the leveling value (at least 0.5), its
-        // own damage and knockback, the attacker's (mob_)explosion damage type, melee or ranged. Flat values only
-        // act at a full level. The game's blast breaks blocks and pushes; the damage is Tinkers' own (each living
-        // entity within the blast's reach takes `damage` x its closeness), as Sunrise's calculator has no amount.
-        "tconstruct:explosion" => {
-            let lv = |k: &str| -> (f32, bool) {
-                let v = &effect[k];
-                let flat = v["flat"].as_f64().unwrap_or(0.0) as f32;
-                let each = v["each_level"].as_f64().unwrap_or(0.0) as f32;
-                (flat + each * level, each == 0.0)
-            };
-            let (radius, rf) = lv("radius");
-            let (damage, df) = lv("damage");
-            let (knockback, kf) = lv("knockback");
-            if (rf && df && kf && level < 1.0) || radius < 0.5 {
-                return false;
-            }
-            let (Some(at), Some(lvl)) = (target.position(&*host), crate::compat::here(&*host)) else { return false };
-            let ranged = PUSH_DIR.with(|d| d.get()).is_some();
-            let ty = if ranged { "tconstruct:mob_explosion_ranged" } else { "tconstruct:mob_explosion_melee" };
-            let interaction = match effect["block_interaction"].as_str() {
-                Some("keep") => ExplosionInteraction::None,
-                Some("destroy") => ExplosionInteraction::Tnt,
-                _ => ExplosionInteraction::Block,
-            };
-            let settings = ExplosionSettings {
-                damage_type: Some(ty.to_owned()),
-                calculator: Some(ExplosionCalculator { explodes_blocks: interaction != ExplosionInteraction::None, damages_entities: false, knockback_multiplier: Some(knockback), immune_blocks: None }),
-                ..ExplosionSettings::default()
-            };
-            let fire = effect["place_fire"].as_bool().unwrap_or(false);
-            let ok = lvl.explode(host, Some(attacker.entity()), at, radius, fire, interaction, settings).is_ok();
-            if damage > 0.0 {
-                let reach = f64::from(radius) * 2.0;
-                let near = entities_in(&*host, lvl, [at[0] - reach, at[1] - reach, at[2] - reach], [at[0] + reach, at[1] + reach, at[2] + reach]).unwrap_or_default();
-                for e in near {
-                    let Some(p) = e.position(&*host) else { continue };
-                    let d = ((p[0] - at[0]).powi(2) + (p[1] - at[1]).powi(2) + (p[2] - at[2]).powi(2)).sqrt() / reach;
-                    if d <= 1.0 && host.living(e).is_some() {
-                        let _ = e.hurt(host, ty, damage * (1.0 - d as f32), Some(attacker.entity()), Some(attacker.entity()));
-                    }
-                }
-            }
-            tlog(&format!("fluid explosion r{radius} d{damage} k{knockback}: {ok}"));
-            ok
-        }
+        "tconstruct:explosion" => target.position(&*host).is_some_and(|at| explosion(host, effect, level, attacker, at)),
         // RestoreHungerFluidEffect: a player who can eat (`canEat(canAlwaysEat)`) eats hunger x level, the saturation
         // modifier as is (FoodData.eat).
         "tconstruct:restore_hunger" => {
@@ -364,24 +284,61 @@ fn apply(host: &mut dyn ServerHost, effect: &Value, level: f32, attacker: Living
     }
 }
 
+/// ExplosionFluidEffect at `at`: a CustomExplosion, radius = the leveling value (at least 0.5), its own damage and
+/// knockback, the attacker's (mob_)explosion damage type, melee or ranged. Flat values only act at a full level. The
+/// game's blast breaks blocks and pushes; the damage is Tinkers' own (each living entity within the blast's reach takes
+/// `damage` x its closeness), as Sunrise's calculator has no amount.
+pub(super) fn explosion(host: &mut dyn ServerHost, effect: &Value, level: f32, attacker: LivingRef, at: [f64; 3]) -> bool {
+    let lv = |k: &str| -> (f32, bool) {
+        let v = &effect[k];
+        let flat = v["flat"].as_f64().unwrap_or(0.0) as f32;
+        let each = v["each_level"].as_f64().unwrap_or(0.0) as f32;
+        (flat + each * level, each == 0.0)
+    };
+    let (radius, rf) = lv("radius");
+    let (damage, df) = lv("damage");
+    let (knockback, kf) = lv("knockback");
+    if (rf && df && kf && level < 1.0) || radius < 0.5 {
+        return false;
+    }
+    let Some(lvl) = crate::compat::here(&*host) else { return false };
+    let ranged = PUSH_DIR.with(|d| d.get()).is_some();
+    let ty = if ranged { "tconstruct:mob_explosion_ranged" } else { "tconstruct:mob_explosion_melee" };
+    let interaction = match effect["block_interaction"].as_str() {
+        Some("keep") => ExplosionInteraction::None,
+        Some("destroy") => ExplosionInteraction::Tnt,
+        _ => ExplosionInteraction::Block,
+    };
+    let settings = ExplosionSettings {
+        damage_type: Some(ty.to_owned()),
+        calculator: Some(ExplosionCalculator { explodes_blocks: interaction != ExplosionInteraction::None, damages_entities: false, knockback_multiplier: Some(knockback), immune_blocks: None }),
+        ..ExplosionSettings::default()
+    };
+    let fire = effect["place_fire"].as_bool().unwrap_or(false);
+    let ok = lvl.explode(host, Some(attacker.entity()), at, radius, fire, interaction, settings).is_ok();
+    if damage > 0.0 {
+        let reach = f64::from(radius) * 2.0;
+        let near = entities_in(&*host, lvl, [at[0] - reach, at[1] - reach, at[2] - reach], [at[0] + reach, at[1] + reach, at[2] + reach]).unwrap_or_default();
+        for e in near {
+            let Some(p) = e.position(&*host) else { continue };
+            let d = ((p[0] - at[0]).powi(2) + (p[1] - at[1]).powi(2) + (p[2] - at[2]).powi(2)).sqrt() / reach;
+            if d <= 1.0 && host.living(e).is_some() {
+                let _ = e.hurt(host, ty, damage * (1.0 - d as f32), Some(attacker.entity()), Some(attacker.entity()));
+            }
+        }
+    }
+    tlog(&format!("fluid explosion r{radius} d{damage} k{knockback}: {ok}"));
+    ok
+}
+
 /// FluidEffects.applyToEntity: the level is the fluid there is over the file's amount, at most `scale`; returns the
-/// fluid spent (the amount a level, scaled by the level the effects used).
+/// fluid spent (the amount a level, scaled by the most level an effect used).
 fn apply_to_entity(host: &mut dyn ServerHost, fluid: &str, have: i32, scale: f32, attacker: LivingRef, target: EntityRef) -> i32 {
     let Some(doc) = find(&*host, fluid) else { return 0 };
     let per = doc["fluid"]["amount"].as_i64().unwrap_or(0) as i32;
     let list = doc["entity_effects"].as_array().cloned().unwrap_or_default();
-    if per <= 0 || list.is_empty() {
-        return 0;
-    }
-    let level = scale.min(have as f32 / per as f32);
-    if level <= 0.0 {
-        return 0;
-    }
-    let mut used = false;
-    for e in &list {
-        used |= apply(host, e, level, attacker, target);
-    }
-    if used { ((per as f32) * level).ceil() as i32 } else { 0 }
+    let cx = super::fluid_fx::Ctx { user: attacker, target: super::fluid_fx::Target::Entity(target) };
+    super::fluid_fx::apply_list(host, &list, per, have, scale, &cx)
 }
 
 /// SpillingModule.afterMeleeHit: the hit spends the tank on the target (`level` = spilling's level).

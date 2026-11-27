@@ -1354,7 +1354,7 @@ pub(crate) enum Source {
 }
 
 /// InteractionToolModule.canInteract for the tool's definition (no module: any).
-fn can_interact(host: &dyn Host, tool: &ItemStack, modifier: &str, source: Source) -> bool {
+pub(crate) fn can_interact(host: &dyn Host, tool: &ItemStack, modifier: &str, source: Source) -> bool {
     let defs = &super::data::table().json["tool_definitions"];
     let def = defs.get(sid(tool)).or_else(|| defs.get(sid(tool).replace("tconstruct:", "")));
     let module = def.and_then(|d| d["modules"].as_array()).and_then(|a| a.iter().find(|m| m["type"].as_str().is_some_and(|t| t.ends_with("_interaction")))).cloned();
@@ -1528,7 +1528,8 @@ pub(crate) fn armor_interact(host: &mut dyn ServerHost, uuid: u128, armor_slot: 
             }
         }
     }
-    false
+    // SlurpingModule.startInteract: the helmet's key alone starts a drink.
+    armor_slot == 39 && key == TipKey::Normal && super::fluid_fx::slurp_key(host, uuid, &place)
 }
 
 fn equip_sound(host: &mut dyn ServerHost, uuid: u128) {

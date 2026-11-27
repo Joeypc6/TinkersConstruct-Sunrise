@@ -44,6 +44,8 @@
   effect immunity; armor looting, revitalizing, entangled; farsighted, nearsighted, the helmet zoom and the scope.
   Hit reactions apply on the wearer's next tick, and only players wearing the armor get them.
 - More fluid effects on spilling: explosions, breath, freezing, stats and dropped items; effect removal works.
+  Spilling and splashing on blocks now act too (placing, breaking, melting and moving blocks, effect clouds,
+  weather, teleports), and slurping drinks from a tool's tank, from the hand or with the helmet key.
 - Fixed a crash at world load on the new build: the slimy chestplate's tank was registered under the wrong item id.
 - Fixed worlds failing to open: trim materials, trim atlases, advancements, function folders and island mob spawns
   now use 26.3's data formats. Tinkers' metals and crystals can trim armor again.

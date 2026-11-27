@@ -9,6 +9,7 @@ pub(crate) mod armor_looks;
 pub(crate) mod chest;
 pub(crate) mod combat;
 pub(crate) mod data;
+pub(crate) mod fluid_fx;
 pub(crate) mod grid_recipes;
 pub(crate) mod loot;
 pub(crate) mod modifier;
@@ -254,12 +255,21 @@ impl ItemPart for Tools {
         crate::compat::push_lines(event.lines, |l| modrecipe::crystal_tooltip(host, event.stack, l));
     }
 
-    fn use_duration(&self, _host: &dyn Host, event: &mut UseDurationEvent<'_>) {
+    fn use_duration(&self, host: &dyn Host, event: &mut UseDurationEvent<'_>) {
         ranged::use_duration(event);
+        fluid_fx::use_duration(host, event);
     }
 
-    fn use_animation(&self, _host: &dyn Host, event: &mut UseAnimationEvent<'_>) {
+    fn use_animation(&self, host: &dyn Host, event: &mut UseAnimationEvent<'_>) {
         ranged::use_animation(event);
+        fluid_fx::use_animation(host, event);
+    }
+
+    /// SlurpingModule.onUsingTick: a held tool drinking its tank.
+    fn on_use_tick(&self, host: HostSide, event: &mut OnUseTickEvent<'_>) {
+        if let HostSide::Server(h) = host {
+            fluid_fx::use_tick(h, event);
+        }
     }
 
     fn use_item(&self, host: HostSide, event: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
@@ -311,6 +321,10 @@ impl ItemPart for Tools {
                 return Some(InteractionResult::SuccessServer);
             }
         }
+        // SplashingModule.afterBlockUse: the tank's block effects on the block and the tool's area.
+        if let Some(r) = fluid_fx::splash_block(host, event) {
+            return Some(r);
+        }
         action::use_on(host, event).then_some(InteractionResult::SuccessServer)
     }
 
@@ -321,6 +335,10 @@ impl ItemPart for Tools {
         let Some(player) = host.players().acting_player() else { return };
         // The current stack, owned (the event lends it through its place since hook version 2).
         let Some(stack) = event.place.with_stack(host, |s| s.project()).flatten() else { return };
+        // SlurpingModule.onInventoryTick: the worn helmet's drink (slot 103, the head).
+        if event.slot == 103 {
+            fluid_fx::helmet_tick(host, player, event.place, &stack);
+        }
         // IModifiable.verifyTagAfterLoad: a tool given with its materials but no data is built from them.
         let mut fresh = None;
         // A tool without parts (the staffs) is built from no materials.

@@ -175,7 +175,7 @@ fn offset(p: Pos, d: Pos) -> Pos {
 /// still needs the hardness and effectiveness check (the box's and circle's). The vein's and the tree's are walks over
 /// blocks of the origin's block (VeiningAOEIterator; TreeAOEIterator as a walk up and around the trunk and its
 /// branches, at most 256 blocks).
-fn aoe_positions(host: &dyn Host, level: LevelRef, stack: &ItemStack, origin: Pos, block: (BlockKey, &str), side: Pos, rot: [f32; 2]) -> Option<(Vec<Pos>, bool)> {
+pub(crate) fn aoe_positions(host: &dyn Host, level: LevelRef, stack: &ItemStack, origin: Pos, block: (BlockKey, &str), side: Pos, rot: [f32; 2]) -> Option<(Vec<Pos>, bool)> {
     let mut aoe = aoe_of(sid(stack))?;
     while let Aoe::Conditional { condition, if_true, if_false } = aoe {
         aoe = if condition.matches(host, block.0, block.1) { *if_true } else { *if_false };

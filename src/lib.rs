@@ -404,11 +404,15 @@ impl Hooks for Mod {
         tools::armor_mods::compute_fov(host, event);
     }
 
-    /// Shearing with a Tinkers tool, on the server (the old claim swung there: SuccessServer).
+    /// Shearing, then splashing, with a Tinkers tool, on the server (the old claim swung there: SuccessServer).
     fn entity_interact(&self, host: HostSide, event: &mut EntityInteractEvent<'_>) -> Option<InteractionResult> {
         let _t = perf::t(perf::OTHER);
         let HostSide::Server(host) = host else { return None };
-        tools::action::shear_entity(host, event).then_some(InteractionResult::SuccessServer)
+        if tools::action::shear_entity(host, event) {
+            return Some(InteractionResult::SuccessServer);
+        }
+        // SplashingModule.beforeEntityUse: the tank's entity effects on the entity and those around it.
+        tools::fluid_fx::splash_entity(host, event).then_some(InteractionResult::SuccessServer)
     }
 
     /// CriticalHitEvent, on both sides as in Java (the decision reads only the event).
