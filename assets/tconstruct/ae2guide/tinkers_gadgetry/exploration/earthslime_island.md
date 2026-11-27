@@ -30,7 +30,6 @@ item_ids:
 - tconstruct:greenheart_sign
 - tconstruct:greenheart_trapdoor
 - tconstruct:greenheart_wood
-- tconstruct:slimy_mud_green
 - tconstruct:stripped_greenheart_log
 - tconstruct:stripped_greenheart_wood
 ---

@@ -33,7 +33,6 @@ item_ids:
 - tconstruct:skyroot_sign
 - tconstruct:skyroot_trapdoor
 - tconstruct:skyroot_wood
-- tconstruct:slimy_mud_blue
 - tconstruct:stripped_skyroot_log
 - tconstruct:stripped_skyroot_wood
 ---

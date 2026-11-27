@@ -44,7 +44,6 @@ item_ids:
 - tconstruct:ichor_slime_tall_grass
 - tconstruct:ichor_staff
 - tconstruct:ichor_vanilla_slime_grass
-- tconstruct:slimy_mud_magma
 - tconstruct:stripped_bloodshroom_log
 - tconstruct:stripped_bloodshroom_wood
 ---
