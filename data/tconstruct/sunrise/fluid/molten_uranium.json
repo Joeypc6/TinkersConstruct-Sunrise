@@ -2,6 +2,7 @@
  "sprite": "tconstruct:block/fluid/molten/compat_ore/uranium/still",
  "world": {
   "tick_delay": 5,
-  "bucket": true
+  "bucket": true,
+  "block": "tconstruct:molten_uranium_fluid"
  }
 }

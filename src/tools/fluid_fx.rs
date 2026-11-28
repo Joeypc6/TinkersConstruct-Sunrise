@@ -722,11 +722,12 @@ fn melt_block(host: &mut dyn ServerHost, e: &Value, lv: Lv, cx: &Ctx, pos: Pos) 
         return 0.0;
     }
     let min = (e["min_amount"].as_i64().unwrap_or(1) as i32).max(1);
+    let block = crate::fluids::world_block(&fluid);
     let new = if amount >= min {
-        host.block_state_id(&fluid)
+        host.block_state_id(&block)
     } else {
         let fl = amount * 8 / min;
-        if fl > 0 { host.block_state_id(&format!("{fluid}[level={}]", 8 - fl)) } else { None }
+        if fl > 0 { host.block_state_id(&format!("{block}[level={}]", 8 - fl)) } else { None }
     };
     let Some(new) = new.or_else(|| host.block_state_id("minecraft:air")) else { return 1.0 };
     if matches!(level.set_block(host, pos, new, BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS), Ok(true)) {
@@ -924,7 +925,7 @@ fn weather(host: &mut dyn ServerHost, lv: Lv, pos: Pos) -> f32 {
 
 pub(crate) fn fluid_particles(host: &mut dyn ServerHost, fluid: &str, at: [f64; 3], count: i32, spread: [f64; 3], speed: f64) {
     let (Some(key), Some(level)) = (BLOCK_PARTICLE.get().copied(), here(&*host)) else { return };
-    let Some(state) = host.block_state_id(fluid) else { return };
+    let Some(state) = host.block_state_id(&crate::fluids::world_block(fluid)) else { return };
     let _ = level.send_particles(host, &ParticleOptions::simple(key), Some(state), at, spread, speed, count);
 }
 

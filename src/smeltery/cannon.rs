@@ -297,7 +297,10 @@ fn has_collision(host: &dyn Host, state: BlockState) -> bool {
 /// the face's normal and the point.
 fn fly(host: &dyn Host, level: LevelRef, path: &[([f64; 3], [f64; 3])]) -> Option<(Pos, Pos, [f64; 3])> {
     for (from, to) in path {
-        let Some(hit) = level.clip(host, *from, *to, ClipBlock::Collider, ClipFluid::None) else { continue };
+        let Ok(ClipOutcome::Hit(hit)) = level.clip(host, *from, *to, ClipBlock::Collider, ClipFluid::None, CollisionContext::Empty)
+        else {
+            continue;
+        };
         if !hit.miss {
             return Some((hit.block, face_vec(hit.face), hit.location));
         }

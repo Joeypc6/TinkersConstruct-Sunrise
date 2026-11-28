@@ -1,3 +1,8 @@
 {
- "sprite": "tconstruct:block/fluid/slime/sky/still"
+ "sprite": "tconstruct:block/fluid/slime/sky/still",
+ "world": {
+  "tick_delay": 5,
+  "bucket": true,
+  "block": "tconstruct:sky_slime_fluid"
+ }
 }

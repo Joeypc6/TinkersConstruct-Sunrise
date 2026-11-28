@@ -2,6 +2,7 @@
  "sprite": "tconstruct:block/fluid/molten/glass/still",
  "world": {
   "tick_delay": 5,
-  "bucket": true
+  "bucket": true,
+  "block": "tconstruct:molten_glass_fluid"
  }
 }

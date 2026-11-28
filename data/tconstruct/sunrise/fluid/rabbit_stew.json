@@ -3,6 +3,7 @@
  "tint": 4288170540,
  "world": {
   "tick_delay": 5,
-  "bucket": true
+  "bucket": true,
+  "block": "tconstruct:rabbit_stew_fluid"
  }
 }

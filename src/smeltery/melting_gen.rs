@@ -378,6 +378,9 @@ pub(crate) fn fluid_temperature(fluid: &str) -> i32 {
     if let Some((_, t)) = TINKERS_TEMPERATURES.iter().find(|(f, _)| *f == fluid) {
         return *t;
     }
+    if let Some(t) = crate::api::fluid_temperature(fluid) {
+        return t;
+    }
     match fluid {
         "minecraft:lava" | "minecraft:flowing_lava" => 1300,
         _ => 300,

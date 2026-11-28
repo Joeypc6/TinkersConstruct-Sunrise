@@ -3,6 +3,7 @@
  "tint": 4291080576,
  "world": {
   "tick_delay": 5,
-  "bucket": true
+  "bucket": true,
+  "block": "tconstruct:molten_chromium_fluid"
  }
 }

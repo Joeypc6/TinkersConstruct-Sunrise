@@ -3,6 +3,7 @@
  "tint": 4291660911,
  "world": {
   "tick_delay": 5,
-  "bucket": true
+  "bucket": true,
+  "block": "tconstruct:mushroom_stew_fluid"
  }
 }

@@ -10,6 +10,8 @@
 //!   smeltery and foundry multiblocks (2C);
 //! - `tools`: materials, parts and the stations (3A), the modular tools (3B).
 
+// Tinkers' API for other mods (Ender IO): fluid temperatures, materials, modifiers and tool queries.
+pub mod api;
 mod books;
 mod commands;
 mod compat;
@@ -272,6 +274,7 @@ impl Hooks for Mod {
         tools::tool::block_drops(level, event);
         tools::combat::autosmelt(event);
         tools::loot::block_drops(level, event);
+        api::block_drops(level, event);
         tools::combat::block_experience(event);
         tools::chest::block_drops(level, event);
         smeltery::block_drops(level, event)

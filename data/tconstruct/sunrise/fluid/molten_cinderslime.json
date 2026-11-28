@@ -2,6 +2,7 @@
  "sprite": "tconstruct:block/fluid/molten/alloy/cinderslime/still",
  "world": {
   "tick_delay": 5,
-  "bucket": true
+  "bucket": true,
+  "block": "tconstruct:molten_cinderslime_fluid"
  }
 }

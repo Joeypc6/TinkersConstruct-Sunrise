@@ -2,6 +2,7 @@
  "sprite": "tconstruct:block/fluid/molten/compat_ore/osmium/still",
  "world": {
   "tick_delay": 5,
-  "bucket": true
+  "bucket": true,
+  "block": "tconstruct:molten_osmium_fluid"
  }
 }

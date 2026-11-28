@@ -1555,6 +1555,8 @@ pub(crate) fn after_hit(host: &mut dyn ServerHost, attacker: LivingRef, stack: &
     }
     // Tool inventories: SmeltingModule.afterMeleeHit cooks by the hit's damage (here the tool's attack damage).
     super::tool_inventory::cook_held(host, attacker, Hand::Main, tool_stat(stack, ST_ATTACK_DAMAGE));
+    // Other mods' modifiers (crate::api).
+    crate::api::after_melee_hit(host, attacker, stack, target);
 }
 
 /// After a block broke with the tool (BlockBreakModifierHook): `tool_usage_mob_effect`s on the user; momentum's effect

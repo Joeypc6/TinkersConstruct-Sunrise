@@ -25,6 +25,16 @@ pub(crate) struct FluidTable {
     pub hot: Vec<String>,
 }
 
+/// A fluid's liquid block (LiquidBlock, `BaseFlowingFluid.Properties.block`): Tinkers' world fluids are Java's
+/// `<fluid>_fluid` (sunrise#6118); vanilla's and other mods' fluids by their own id, the engine's default.
+pub(crate) fn world_block(fluid: &str) -> String {
+    if fluid.starts_with("tconstruct:") && table().world.iter().any(|w| w == fluid) {
+        format!("{fluid}_fluid")
+    } else {
+        fluid.to_owned()
+    }
+}
+
 /// FluidType.getLightLevel, 0 to 15: Tinkers' own from the fluid table, any other fluid (lava, another mod's) as the
 /// game registered it (`fluid_type_properties`), read once per fluid and kept: the registry is fixed until restart.
 pub(crate) fn light(host: &dyn Host, fluid: &str) -> u8 {

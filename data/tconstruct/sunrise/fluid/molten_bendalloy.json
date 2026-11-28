@@ -3,6 +3,7 @@
  "tint": 4292268737,
  "world": {
   "tick_delay": 5,
-  "bucket": true
+  "bucket": true,
+  "block": "tconstruct:molten_bendalloy_fluid"
  }
 }

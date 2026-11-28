@@ -1,4 +1,9 @@
 {
  "sprite": "tconstruct:block/fluid/food/stew/still",
- "tint": 4292886069
+ "tint": 4292886069,
+ "world": {
+  "tick_delay": 5,
+  "bucket": true,
+  "block": "tconstruct:meat_soup_fluid"
+ }
 }

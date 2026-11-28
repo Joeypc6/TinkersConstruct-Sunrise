@@ -3,6 +3,7 @@
  "tint": 4287281352,
  "world": {
   "tick_delay": 5,
-  "bucket": true
+  "bucket": true,
+  "block": "tconstruct:molten_cadmium_fluid"
  }
 }

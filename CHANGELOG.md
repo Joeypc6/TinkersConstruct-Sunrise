@@ -53,6 +53,13 @@
   Spilling and splashing on blocks now act too (placing, breaking, melting and moving blocks, effect clouds,
   weather, teleports), and slurping drinks from a tool's tank, from the hand or with the helmet key.
 - Fixed a crash at world load on the new build: the slimy chestplate's tank was registered under the wrong item id.
+- Fluids in the world use Java's block names (`tconstruct:molten_iron_fluid` and so on; sunrise#6118), so their
+  names show right. Sky and ender slime, seared and scorched stone and meat soup can be poured into the world as in
+  Java, and the sky and ender slime islands' pools are slime again, not water. Molten fluids placed in a world with
+  3.12.3 are gone after the update.
+- Other mods can add to Tinkers through `tconstruct::api`: fluid temperatures, tool materials and modifiers (1.20
+  JSON, with code hooks for melee hits and harvested drops), and tool queries (is a Tinkers tool, broken, modifier
+  level). Ender IO uses it for its alloys.
 - Fixed worlds failing to open: trim materials, trim atlases, advancements, function folders and island mob spawns
   now use 26.3's data formats. Tinkers' metals and crystals can trim armor again.
 

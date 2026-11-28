@@ -367,7 +367,7 @@ pub(crate) fn spill(host: &mut dyn ServerHost, attacker: LivingRef, stack: &Item
 
 /// The world fluid's block (the fork names it after the fluid; vanilla's water and lava).
 fn fluid_block(fluid: &str) -> String {
-    fluid.to_owned()
+    crate::fluids::world_block(fluid)
 }
 
 /// BucketModule.onToolUse (not sneaking): the first fluid source on the look within reach goes into the tank (a
@@ -392,7 +392,12 @@ pub(crate) fn bucket_pickup(host: &mut dyn ServerHost, living: LivingRef, hand: 
     let end = [eye[0] + look[0] * reach, eye[1] + look[1] * reach, eye[2] + look[2] * reach];
     // Item.getPlayerPOVHitResult(level, player, ClipContext.Fluid.SOURCE_ONLY): the first block outline or fluid
     // source on the look (sunrise#4630).
-    let hit = level.clip(&*host, eye, end, ClipBlock::Outline, ClipFluid::SourceOnly).filter(|h| !h.miss)?;
+    let ClipOutcome::Hit(hit) = level.clip(&*host, eye, end, ClipBlock::Outline, ClipFluid::SourceOnly, CollisionContext::Entity(e)).ok()? else {
+        return None;
+    };
+    if hit.miss {
+        return None;
+    }
     let p = hit.block;
     tlog(&format!("bucketing ray from {eye:?} along {look:?}: hit {p:?}"));
     let fs = level.fluid_state(&*host, p).filter(|f| f.source)?;

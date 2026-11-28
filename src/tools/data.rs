@@ -13,7 +13,7 @@ use crate::smeltery::util::*;
 use mod_api::serde_json::{self, Value};
 use mod_api::*;
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 /// MaterialRegistry's stat types: id, trait fallback, whether the type is repairable (IRepairableMaterialStats).
 pub(crate) const STAT_TYPES: [(&str, Option<&str>, bool); 23] = [
@@ -208,15 +208,31 @@ pub(crate) struct Table {
     pub render: HashMap<String, u32>,
 }
 
+/// Built again on the next read after another mod registers a material or modifier (`crate::api`); the old copy
+/// stays alive, since readers hold `&'static` borrows of it.
 pub(crate) fn table() -> &'static Table {
-    static T: OnceLock<Table> = OnceLock::new();
-    T.get_or_init(|| {
-        let json: Value = serde_json::from_str(crate::gen_tools::TOOLS_JSON).unwrap_or_default();
-        let colors = json["colors"].as_object().map(|o| o.iter().filter_map(|(k, c)| Some((k.clone(), c.as_u64()? as u32))).collect()).unwrap_or_default();
-        let r: Value = serde_json::from_str(crate::gen_colors::MATERIAL_COLORS).unwrap_or_default();
-        let render = r.as_object().map(|o| o.iter().filter_map(|(k, c)| Some((k.clone(), c.as_u64()? as u32))).collect()).unwrap_or_default();
-        Table { json, colors, render }
-    })
+    static T: std::sync::RwLock<Option<&'static Table>> = std::sync::RwLock::new(None);
+    if !crate::api::is_dirty()
+        && let Some(t) = *T.read().unwrap_or_else(|e| e.into_inner())
+    {
+        return t;
+    }
+    let mut g = T.write().unwrap_or_else(|e| e.into_inner());
+    let dirty = crate::api::take_dirty();
+    if let Some(t) = *g
+        && !dirty
+    {
+        return t;
+    }
+    let mut json: Value = serde_json::from_str(crate::gen_tools::TOOLS_JSON).unwrap_or_default();
+    let mut colors: HashMap<String, u32> =
+        json["colors"].as_object().map(|o| o.iter().filter_map(|(k, c)| Some((k.clone(), c.as_u64()? as u32))).collect()).unwrap_or_default();
+    let r: Value = serde_json::from_str(crate::gen_colors::MATERIAL_COLORS).unwrap_or_default();
+    let mut render: HashMap<String, u32> = r.as_object().map(|o| o.iter().filter_map(|(k, c)| Some((k.clone(), c.as_u64()? as u32))).collect()).unwrap_or_default();
+    crate::api::merge_into(&mut json, &mut colors, &mut render);
+    let t: &'static Table = Box::leak(Box::new(Table { json, colors, render }));
+    *g = Some(t);
+    t
 }
 
 fn parse_traits(v: &Value) -> Vec<Trait> {

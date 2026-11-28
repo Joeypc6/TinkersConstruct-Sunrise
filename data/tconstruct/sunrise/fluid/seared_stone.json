@@ -1,4 +1,9 @@
 {
  "sprite": "tconstruct:block/fluid/molten/stone/still",
- "tint": 4283386439
+ "tint": 4283386439,
+ "world": {
+  "tick_delay": 5,
+  "bucket": true,
+  "block": "tconstruct:seared_stone_fluid"
+ }
 }

@@ -3,6 +3,7 @@
  "tint": 4282457621,
  "world": {
   "tick_delay": 5,
-  "bucket": true
+  "bucket": true,
+  "block": "tconstruct:molten_debris_fluid"
  }
 }

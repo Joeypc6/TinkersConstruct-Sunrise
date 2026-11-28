@@ -17,7 +17,7 @@ issues = "https://github.com/Joeypc6/TinkersConstruct-Sunrise/issues"
 [native]
 game = "26.3"
 # Pinned to Sunrise Dev 2026-11-26 (ba1f24e).
-sunrise = "ba1f24e4ad41246b558230aa665539dc768b1287"
+sunrise = "cffe922e60672b8f45b92f50c025c1950b618de6"
 mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
 
 [dependencies]
