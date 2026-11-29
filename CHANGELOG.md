@@ -3,6 +3,33 @@
 ## 3.12.4 (unreleased)
 
 - Pinned to Sunrise Dev 2026-11-26 (`ba1f24e`). 3.12.3 doesn't fit that build.
+- Guide: the pour scenes play as the game does. The faucet pours, the fluid runs through the channels, the table or
+  basin fills at 10 mB a tick, cools for its recipe's time and shows the ingot or block, then the scene starts
+  again. Before, the faucet's stream stopped at the first channel and the channels and tables stayed empty.
+- Freezing freezes what it hits, with a melee hit or a launcher's arrow: 8 seconds at level 1 and 4 more a level, on top of
+  what a freeze needs, and puts out fire. Before, it did nothing on hits.
+- Cheap and economical change how many arrows or shurikens a craft makes (half or double), as in Java.
+- Five Tinkers tags no longer vanish: stoneshield's stones, the platforms' fence connections, seeds, the anvil
+  metals and the ore rates named common tags (`c:sandstone`, `c:fences`, `c:seeds`, `c:storage_blocks/netherite`,
+  `c:ore_rates/dense` and `sparse`) that nothing defined on Sunrise, and a tag with a missing entry is dropped whole.
+  Tinkers now defines them with the vanilla blocks and items Forge gives them.
+- Casting blocks, tanks and the player's armor cost far less each tick: idle faucets, channels, tables, basins and
+  tanks are skipped, a channel or waiting faucet stuck for a second retries every 8 ticks, and worn armor is
+  re-read every 4th tick.
+- Pathing puts out lit campfires on right click (in the tool's area too), and glowing places glow on the face you
+  right click, for 5 durability, as in Java.
+- Shield traits work: stoneshield, frostshield and barkskin hold a pool (shown with the modifier, as "Stoneshield:
+  120 / 300") that takes durability damage first, drawn on the durability bar in their colour. Stoneshield fills from
+  the stone your tool mines, which it eats (20% a level). Overslime's blue bar shows too. Overwield and war charge
+  fill and spend their pools on hits, blocks and shots. Frostshield soaks up freezing damage into its pool, and
+  overshield armor turns its overslime into protection, spending it as it blocks.
+- Bow and crossbow traits and upgrades act on their arrows: impaling (crossbows) pierces through mobs,
+  hover (end rod) keeps arrows level for a second, spiny (cactus) pricks you for each shot, drawback pulls what
+  it hits toward you, and a launcher with channeling calls lightning where its arrow lands, if the sky is open
+  (sure in a thunderstorm, 65% in rain, 15% when clear).
+- Tools with savory (cheese), tasty (pig iron) or scrumptious (honey) can be eaten: hold right click for the eat
+  time, get their food, and they lose durability. Savory cures a random effect and scrumptious cures poison.
+  Worn edible armor may be eaten when you are hit (15% a level).
 - The piggyback pack now seats mobs on the player: the first mob rides you and up to two more stack on it, as in
   Java. Before this no mob could ride.
 - Filling a tool's tank from the world takes the first fluid source you look at, as Java's bucket does, and no longer

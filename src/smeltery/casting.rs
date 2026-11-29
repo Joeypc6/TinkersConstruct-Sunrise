@@ -90,6 +90,11 @@ fn dir_of(d: Direction) -> usize {
     DIRS.iter().position(|x| *x == d).unwrap_or(0)
 }
 
+/// The direction index (down, up, north, south, west, east) of a unit face vector.
+pub(crate) fn dir_of_vec(face: [i32; 3]) -> Option<usize> {
+    dir_of_normal(face)
+}
+
 fn dir_of_normal(face: [i32; 3]) -> Option<usize> {
     (0..6).find(|&d| step([0, 0, 0], d) == face)
 }
@@ -121,6 +126,56 @@ pub(crate) struct Runtime {
     channel_power: HashMap<Key, bool>,
     /// The tables' and basins' comparator signals (getAnalogSignal).
     signals: HashMap<Key, i32>,
+}
+
+impl Runtime {
+    /// Anything waiting for this position's next tick (any dimension: a match elsewhere only costs a full tick), or
+    /// its redstone not seeded yet (its first tick).
+    fn pending(&self, pos: Pos) -> bool {
+        self.activate.iter().any(|k| k.1 == pos)
+            || self.falling.iter().any(|k| k.1 == pos)
+            || self.channel_power.keys().any(|k| k.1 == pos)
+            || !self.redstone.keys().any(|k| k.1 == pos)
+    }
+}
+
+/// A casting block entity with nothing to do this tick, read from its saved fields alone: an OFF faucet (a POWERED one
+/// between its 4-tick looks); an empty
+/// channel with no flow left; a table or basin with an empty tank whose items are what its clients last got.
+fn idle(nbt: &Compound, item: &dyn Fn(usize) -> Option<(&'static str, u32)>, slots: usize, pos: Pos) -> bool {
+    if nbt.get(&js("state")).is_some() {
+        // A faucet waiting on redstone (POWERED) looks for something to pour every 4th tick, not every tick.
+        let state = gi(nbt, "state", OFF);
+        return state == OFF || (state == POWERED && gi(nbt, "hz_stall", 0) >= STALLED && !stall_turn(pos));
+    }
+    if nbt.get(&js("is_flowing")).is_some() {
+        let c = read_channel(nbt);
+        let still = c.flow.iter().all(|v| *v == 0) && gi(nbt, "hz_init", 0) != 0;
+        return still && (c.fluid.is_none() || (gi(nbt, "hz_stall", 0) >= STALLED && !stall_turn(pos)));
+    }
+    if nbt.get(&js("redstone")).is_some() && nbt.get(&js("hz_items")).is_some() {
+        if cast_tank(nbt).amount > 0 {
+            return false;
+        }
+        let Some(Tag::List(seen)) = nbt.get(&js("hz_items")) else { return false };
+        return slots == seen.len()
+            && seen.iter().enumerate().all(|(i, t)| match (item(i), t) {
+                (None, Tag::Compound(c)) => c.is_empty(),
+                (Some((id, n)), Tag::Compound(c)) => gs(c, "id").as_deref() == Some(id) && gi(c, "count", 0) == n as i32,
+                _ => false,
+            });
+    }
+    false
+}
+
+/// Ticks a channel (or a POWERED faucet) must move nothing in a row before it is throttled: a pour in progress keeps
+/// Java's tick-by-tick pace, only a long-blocked one waits.
+const STALLED: i32 = 20;
+
+/// A stalled channel's (or waiting faucet's) retry tick: every 8th server tick, staggered by position.
+fn stall_turn(pos: Pos) -> bool {
+    let stagger = (pos[0] ^ pos[1].rotate_left(7) ^ pos[2].rotate_left(14)) as u32 as u64;
+    (crate::perf::now() + stagger) % 8 == 0
 }
 
 static RUNTIME: Mutex<Option<Runtime>> = Mutex::new(None);
@@ -314,7 +369,7 @@ fn cast_tank_tag(t: &CastTank) -> Tag {
     Tag::Compound(c)
 }
 
-fn set_cast_tank(nbt: &mut Compound, t: &CastTank) {
+pub(crate) fn set_cast_tank(nbt: &mut Compound, t: &CastTank) {
     let tag = cast_tank_tag(t);
     if nbt.get(&js("tank")) != Some(&tag) {
         nbt.insert(js("tank"), tag);
@@ -905,6 +960,7 @@ fn faucet_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fie
     }
     // FaucetBlockEntity.tick.
     if f.state != OFF {
+        let waiting = f.state == POWERED;
         if f.state == POWERED && faucet_transfer(host, level, pos, &mut f, false) {
             f.state = POURING;
         } else if f.drained.is_some() {
@@ -914,6 +970,10 @@ fn faucet_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fie
         } else {
             faucet_transfer(host, level, pos, &mut f, true);
         }
+        // Ticks in a row spent waiting with nothing to pour (the throttle in `idle`).
+        let still = waiting && f.state == POWERED;
+        let stall = if still { (gi(&e.nbt, "hz_stall", 0) + 1).min(STALLED) } else { 0 };
+        si(&mut e.nbt, "hz_stall", stall);
     }
     write_faucet(&mut e.nbt, &f);
     // FaucetActivationPacket: the clients know pouring or not and the fluid.
@@ -1104,6 +1164,10 @@ fn channel_try_side(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, c: &mu
 
 fn channel_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fields) {
     let k = key(&*host, pos);
+    // Seen (`Runtime::pending`): a channel reads its power through `channel_power`, not the redstone map.
+    with_rt(|r| {
+        r.redstone.entry(k.clone()).or_insert(false);
+    });
     // getStateForPlacement's `powered` (the placement hook can't read redstone), once.
     if gi(&e.nbt, "hz_init", 0) == 0 {
         si(&mut e.nbt, "hz_init", 1);
@@ -1119,6 +1183,13 @@ fn channel_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fi
         crate::compat::set_prop(host, pos, "down", if down { "true" } else { "false" }, 2);
     }
     let mut c = read_channel(&e.nbt);
+    // A channel holding fluid that moved none last time (the casting below full, the next channel full) tries again
+    // every 4th tick, staggered by position, rather than every tick (performance budget; at most 3 ticks late).
+    let stalled = c.flow.iter().all(|v| *v == 0) && gi(&e.nbt, "hz_stall", 0) >= STALLED;
+    if stalled && !stall_turn(pos) {
+        return;
+    }
+    let had = c.amount;
     if c.amount > 0 && c.fluid.is_some() {
         let flown = level.block_property(&*host, pos, "down").as_deref() == Some("true") && channel_try_side(host, level, pos, &mut c, 0, MB_PER_TICK);
         let outs = CHANNEL_SIDES.iter().filter(|&&s| channel_side(&*host, level, pos, s) == "out").count() as i32;
@@ -1135,6 +1206,10 @@ fn channel_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fi
         }
     }
     c.locked = 0;
+    // Ticks in a row that moved nothing (a full channel behind a full casting), up to the throttle's threshold.
+    let still = c.amount > 0 && c.amount == had && c.flow.iter().all(|v| *v == 0);
+    let stall = if still { (gi(&e.nbt, "hz_stall", 0) + 1).min(STALLED) } else { 0 };
+    si(&mut e.nbt, "hz_stall", stall);
     write_channel(&mut e.nbt, &c);
     // FluidUpdatePacket on empty and not, ChannelFlowPacket on each side's change.
     let vis = format!("{:?}{:?}", c.fluid, c.flow.map(|v| v > 0));
@@ -1595,6 +1670,19 @@ impl BlockEntityPart for CastingPart {
 
     fn block_entity_tick(&self, event: &mut BlockEntityTickEvent<'_>) {
         let _t = crate::perf::t(crate::perf::BE_CASTING);
+        // Most casting blocks sit idle most of the time: decided on the borrowed view, before the fields are copied
+        // out (performance budget).
+        let skip = event
+            .subject
+            .with_view(|v| {
+                let pos = v.position();
+                let item = |i: usize| v.item_slot(i as u32).and_then(|s| Some((key_id(s.item()?), s.count())));
+                idle(v.nbt(), &item, v.item_slots(), pos) && !with_rt(|r| r.pending(pos))
+            })
+            .unwrap_or(false);
+        if skip {
+            return;
+        }
         crate::tick_fields(event, tick);
     }
 

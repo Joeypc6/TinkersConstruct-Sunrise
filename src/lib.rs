@@ -273,6 +273,7 @@ impl Hooks for Mod {
         let _t = perf::t(perf::OTHER);
         tools::tool::block_drops(level, event);
         tools::combat::autosmelt(event);
+        tools::capacity::loot(event);
         tools::loot::block_drops(level, event);
         api::block_drops(level, event);
         tools::combat::block_experience(event);

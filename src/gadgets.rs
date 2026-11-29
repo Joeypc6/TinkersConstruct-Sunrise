@@ -1037,6 +1037,16 @@ fn declared(stack: &ItemStack, kind: &str, key: &str) -> Option<i32> {
     DECLARED.iter().find(|d| d.0 == item && d.1 == kind && d.2 == key).map(|d| d.3)
 }
 
+/// CheeseItem.removeRandomEffect: one of the living's effects, at random.
+pub(crate) fn remove_random_effect(host: &mut dyn ServerHost, living: LivingRef) {
+    let list = crate::compat::effects(living, &*host).unwrap_or_default();
+    if !list.is_empty() {
+        let i = ((md::rand_f32() * list.len() as f32) as usize).min(list.len() - 1);
+        let ok = living.remove_effect(host, list[i].id);
+        tlog(&format!("cheese: removed effect {i} of {} ({ok})", list.len()));
+    }
+}
+
 pub(crate) fn consume_effect(host: &mut dyn ServerHost, event: &ConsumeEffectEvent<'_>) {
     let Some(p) = host.players().acting_player() else { return };
     let living = LivingRef::new(p.entity());
@@ -1046,14 +1056,7 @@ pub(crate) fn consume_effect(host: &mut dyn ServerHost, event: &ConsumeEffectEve
     };
     tlog(&format!("consume effect {}: {:?}", event.kind, event.data));
     match event.kind {
-        "tconstruct:remove_random_effect" => {
-            let list = crate::compat::effects(living, &*host).unwrap_or_default();
-            if !list.is_empty() {
-                let i = ((md::rand_f32() * list.len() as f32) as usize).min(list.len() - 1);
-                let ok = living.remove_effect(host, list[i].id);
-                tlog(&format!("cheese: removed effect {i} of {} ({ok})", list.len()));
-            }
-        }
+        "tconstruct:remove_random_effect" => remove_random_effect(host, living),
         "tconstruct:set_fire" => {
             let seconds = declared(event.stack, event.kind, "seconds").unwrap_or_else(|| gi(&data, "seconds", 15));
             let ok = p.entity().set_remaining_fire_ticks(host, seconds * 20);

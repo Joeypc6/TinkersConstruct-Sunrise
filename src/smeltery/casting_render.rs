@@ -92,12 +92,66 @@ pub(crate) fn face_frame(draw: &mut dyn BlockEntityDrawContext, facing: usize) {
     }
 }
 
+/// A property of `state`, read from the state itself: a guide scene's blocks have no world behind them.
+fn prop_of(host: &dyn ClientHost, state: BlockState, key: &str) -> Option<String> {
+    let s = host.block_state_string(state)?;
+    let props = s.split_once('[')?.1.trim_end_matches(']').to_owned();
+    props.split(',').find_map(|kv| kv.split_once('=').filter(|(k, _)| *k == key).map(|(_, v)| v.to_owned()))
+}
+
 fn facing_of(host: &dyn ClientHost, state: BlockState) -> usize {
-    host.block_state_string(state)
-        .and_then(|s| s.split_once('[').map(|(_, p)| p.trim_end_matches(']').to_owned()))
-        .and_then(|p| p.split(',').find_map(|kv| kv.strip_prefix("facing=").map(str::to_owned)))
-        .and_then(|f| dir_index(&f))
-        .unwrap_or(2)
+    prop_of(host, state, "facing").and_then(|f| dir_index(&f)).unwrap_or(2)
+}
+
+/// A guide scene's pour, played on a loop (scene-only `hz_anim`: tools/scene_anim.py simulates Java's ticks for it):
+/// `p` the loop in ticks; `a`..`b` the faucet pouring, the channel holding fluid, or the casting filling; `c` the
+/// casting's cooling, then its result (`out`) shows to the loop's end. In the world no block entity has `hz_anim`.
+fn animated(block: &str, nbt: &Compound, now: i64) -> Option<Compound> {
+    let anim = gc(nbt, "hz_anim")?;
+    let p = i64::from(gi(anim, "p", 0)).max(1);
+    let t = now.rem_euclid(p) as i32;
+    let (a, b, c) = (gi(anim, "a", 0), gi(anim, "b", 0), gi(anim, "c", 0));
+    let mut out = nbt.clone();
+    if is_faucet(block) {
+        si(&mut out, "state", if (a..b).contains(&t) { POURING } else { OFF });
+    } else if is_channel(block) {
+        // `fl`: the sides flowing (bit 0 down, then north, south, west, east) until tick `e`, as `is_flowing`.
+        if !(a..b).contains(&t) {
+            rm(&mut out, "tank");
+        }
+        let (fl, e) = (gi(anim, "fl", 0), gi(anim, "e", 0));
+        sia(&mut out, "is_flowing", (0..5).map(|i| if (a..e).contains(&t) && fl & (1 << i) != 0 { 2 } else { 0 }).collect());
+    } else if is_casting(block) {
+        let fluid = gs(anim, "fluid");
+        let cap = gi(anim, "cap", 0).max(1);
+        let result = gc(anim, "out").cloned();
+        let cast = match out.get(&js("hz_items")) {
+            Some(Tag::List(l)) => l.first().cloned(),
+            _ => None,
+        }
+        .unwrap_or_else(|| Tag::Compound(Compound::new()));
+        let mut tank = casting::CastTank { capacity: cap, ..Default::default() };
+        si(&mut out, "hz_cooling", -1);
+        let mut second = Tag::Compound(Compound::new());
+        if t >= a && t < b + c {
+            tank.fluid = fluid;
+            tank.amount = if t >= b { cap } else { (cap * (t - a + 1) / (b - a).max(1)).min(cap) };
+            if t >= b && c > 0 {
+                si(&mut out, "hz_cooling", c);
+                si(&mut out, "hz_start", (now - i64::from(t - b)) as i32);
+                if let Some(r) = &result {
+                    out.insert(js("hz_preview"), Tag::Compound(r.clone()));
+                }
+            }
+        } else if t >= b + c
+            && let Some(r) = result
+        {
+            second = Tag::Compound(r);
+        }
+        casting::set_cast_tank(&mut out, &tank);
+        out.insert(js("hz_items"), Tag::List(vec![cast, second].into()));
+    }
+    Some(out)
 }
 
 /// RenderingHelper.renderFaucetFluids: the stream into the block below (`mantle/model/faucet_fluid`: tables 15,
@@ -117,8 +171,8 @@ fn stream(host: &dyn ClientHost, draw: &mut dyn BlockEntityDrawContext, pos: Pos
     cuboid(draw, fluid, [6.0, bottom - 16.0, 6.0], [to[0], to[1] - 16.0, to[2]], faces);
 }
 
-fn faucet(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
-    let f = casting::read_faucet(&event.entity.nbt());
+fn faucet(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>, nbt: &Compound) {
+    let f = casting::read_faucet(nbt);
     let facing = facing_of(host, event.state);
     let pos = event.pos;
     let Some(fluid) = f.render.filter(|_| f.state == POURING) else { return };
@@ -135,7 +189,7 @@ fn faucet(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
         cuboid(draw, &fluid, [6.0, 0.0, 6.0], [10.0, 9.0, 8.0], [N, F, F, F, F, F]);
     }
     // A guide scene's faucet: no world block below it, so the scene names how far the stream falls (`hz_scene_bottom`).
-    match gi(&event.entity.nbt(), "hz_scene_bottom", 0) {
+    match gi(nbt, "hz_scene_bottom", 0) {
         b if b > 0 => {
             let to = if facing == 0 { [10.0, 16.0, 10.0] } else { [10.0, 16.0, 8.0] };
             cuboid(draw, &fluid, [6.0, b as f32 - 16.0, 6.0], [to[0], to[1] - 16.0, to[2]], [N, N, F, F, F, F]);
@@ -174,9 +228,8 @@ pub(crate) fn item_at(draw: &mut dyn BlockEntityDrawContext, stack: &ItemStack, 
     draw.pop();
 }
 
-fn table(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
+fn table(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>, nbt: &Compound) {
     let block = event.block;
-    let nbt = &event.entity.nbt();
     let facing = facing_of(host, event.state);
     let t = casting::cast_tank(nbt);
     let cooling = gi(nbt, "hz_cooling", -1);
@@ -235,18 +288,27 @@ fn table(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
     draw.pop();
 }
 
-fn channel(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
-    let c = casting::read_channel(&event.entity.nbt());
+fn channel(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>, nbt: &Compound) {
+    let c = casting::read_channel(nbt);
     let Some(fluid) = c.fluid.clone() else { return };
-    let Some(level) = here(host) else { return };
+    // A guide scene's channel has no world around it: its neighbours are taken as channels, and the scene names how
+    // far its way down falls (`hz_scene_bottom`, as the faucet's).
+    let scene = gi(nbt, "hz_scene_bottom", 0);
+    let level = if scene > 0 {
+        None
+    } else {
+        let Some(l) = here(host) else { return };
+        Some(l)
+    };
     let pos = event.pos;
     let block = event.block;
+    let state = event.state;
     let flowing = c.flow.map(|v| v > 0);
     let draw = &mut *event.draw;
     let light = lit(host, draw, &fluid);
     let mut center_flow: Option<Option<usize>> = None;
     for side in CHANNEL_SIDES {
-        let value = level.block_property(host, pos, casting::DIR_NAMES[side]).unwrap_or_default();
+        let value = prop_of(host, state, casting::DIR_NAMES[side]).unwrap_or_default();
         if value != "in" && value != "out" {
             continue;
         }
@@ -265,7 +327,7 @@ fn channel(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
                 // side.in: the up face's flowing sprite turned 180 (drawn the same way: a quad's UVs are not turned).
                 cuboid(draw, &fluid, [6.0, 8.0, 10.0], [10.0, 8.0, 16.0], [N, F, N, N, N, N]);
             }
-            if block_id(host, level, step(pos, side)) != block {
+            if level.is_some_and(|l| block_id(host, l, step(pos, side)) != block) {
                 cuboid(draw, &fluid, [6.0, 6.0, 16.0], [10.0, 8.0, 16.0], [N, N, N, F, N, N]);
             }
         } else {
@@ -282,9 +344,13 @@ fn channel(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
         }
         _ => cuboid(draw, &fluid, [6.0, 6.0, 6.0], [10.0, 8.0, 10.0], [S, S, N, N, N, N]),
     }
-    if flowing[0] && level.block_property(host, pos, "down").as_deref() == Some("true") {
+    if flowing[0] && prop_of(host, state, "down").as_deref() == Some("true") {
         cuboid(draw, &fluid, [6.0, 0.0, 6.0], [10.0, 6.0, 10.0], [N, N, F, F, F, F]);
-        stream(host, draw, pos, &fluid, true);
+        if scene > 0 {
+            cuboid(draw, &fluid, [6.0, scene as f32 - 16.0, 6.0], [10.0, 0.0, 10.0], [N, N, F, F, F, F]);
+        } else {
+            stream(host, draw, pos, &fluid, true);
+        }
     }
     draw.set_light(light);
 }
@@ -307,12 +373,15 @@ fn casting_tank(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
 pub(crate) fn submit(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
     ensure_ids(host);
     let block = event.block;
+    // A guide scene's pour plays on a loop (`hz_anim`); the world's blocks draw their saved fields.
+    let saved = event.entity.nbt().clone();
+    let nbt = animated(block, &saved, event.draw.game_time()).unwrap_or(saved);
     if is_faucet(block) {
-        faucet(host, event);
+        faucet(host, event, &nbt);
     } else if is_casting(block) {
-        table(host, event);
+        table(host, event, &nbt);
     } else if is_channel(block) {
-        channel(host, event);
+        channel(host, event, &nbt);
     } else if block == CASTING_TANK {
         casting_tank(host, event);
     }
@@ -396,5 +465,58 @@ pub(crate) fn particles(host: &mut dyn ClientHost) {
             let at = [f64::from(p[0]) + next(&mut seed), f64::from(p[1]) + 1.1, f64::from(p[2]) + next(&mut seed)];
             host.add_particle(&ParticleOptions::simple(keys.smoke), at, [0.0; 3]);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn anim(pairs: &[(&str, i32)]) -> Compound {
+        let mut a = Compound::new();
+        for (k, v) in pairs {
+            si(&mut a, k, *v);
+        }
+        a
+    }
+
+    #[test]
+    fn scene_pour_plays_java_timing() {
+        // A table under a faucet: 90 mB in 9 ticks from tick 20, 60 ticks cooling, then the ingot.
+        let mut a = anim(&[("p", 129), ("a", 20), ("b", 29), ("c", 60), ("cap", 90)]);
+        ss(&mut a, "fluid", "tconstruct:molten_iron");
+        let mut out = Compound::new();
+        ss(&mut out, "id", "minecraft:iron_ingot");
+        si(&mut out, "count", 1);
+        a.insert(js("out"), Tag::Compound(out));
+        let mut nbt = Compound::new();
+        nbt.insert(js("hz_anim"), Tag::Compound(a));
+        let at = |t: i64| animated("tconstruct:seared_table", &nbt, 129 * 7 + t).unwrap();
+        assert_eq!(casting::cast_tank(&at(10)).fluid, None);
+        assert_eq!(casting::cast_tank(&at(20)).amount, 10);
+        assert_eq!(casting::cast_tank(&at(24)).amount, 50);
+        let full = at(30);
+        assert_eq!(casting::cast_tank(&full).amount, 90);
+        assert_eq!(gi(&full, "hz_cooling", -1), 60);
+        assert_eq!(gi(&full, "hz_start", 0), (129 * 7 + 29) as i32);
+        let done = at(100);
+        assert_eq!(casting::cast_tank(&done).fluid, None);
+        assert!(matches!(done.get(&js("hz_items")), Some(Tag::List(l)) if matches!(l.get(1), Some(Tag::Compound(c)) if !c.is_empty())));
+        // The faucet pours in its window only; a channel holds fluid from its first tick and flows until `e`.
+        let mut f = Compound::new();
+        f.insert(js("hz_anim"), Tag::Compound(anim(&[("p", 129), ("a", 20), ("b", 29)])));
+        assert_eq!(gi(&animated("tconstruct:seared_faucet", &f, 25).unwrap(), "state", -1), POURING);
+        assert_eq!(gi(&animated("tconstruct:seared_faucet", &f, 29).unwrap(), "state", -1), OFF);
+        let mut c = Compound::new();
+        c.insert(js("hz_anim"), Tag::Compound(anim(&[("p", 132), ("a", 22), ("b", 132), ("e", 33), ("fl", 9)])));
+        let mut tank = Compound::new();
+        ss(&mut tank, "FluidName", "tconstruct:molten_iron");
+        si(&mut tank, "Amount", 40);
+        c.insert(js("tank"), Tag::Compound(tank));
+        assert!(gc(&animated("tconstruct:seared_channel", &c, 10).unwrap(), "tank").is_none());
+        assert_eq!(gia(&animated("tconstruct:seared_channel", &c, 25).unwrap(), "is_flowing"), vec![2, 0, 0, 2, 0]);
+        assert_eq!(gia(&animated("tconstruct:seared_channel", &c, 40).unwrap(), "is_flowing"), vec![0; 5]);
+        // The world's block entities have no timeline.
+        assert!(animated("tconstruct:seared_table", &Compound::new(), 5).is_none());
     }
 }

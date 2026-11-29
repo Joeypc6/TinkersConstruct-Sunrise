@@ -68,6 +68,11 @@ pub(crate) enum ArmorModule {
     DepthProtection { source: DamagePred, entity: EntPred, baseline: f32, range: f32, amount: Lv, cond: Cond },
     Recurrent { duration: Lv, percent: Lv, cond: Cond },
     Adjust { formula: Formula, source: DamagePred, holder: Holder, holder_attr: String, cond: Cond },
+    /// DamageToCapacityModule (frostshield): matching damage fills the bar (`owner`'s, else the modifier's),
+    /// `multiplier` a point (rounded up), taken off the damage with `reduce_damage`.
+    DamageToCapacity { source: DamagePred, multiplier: Lv, reduce: bool, owner: Option<String>, cond: Cond },
+    /// OvershieldModule: protection from the overslime it spends (`consumed` at most a hit).
+    Overshield { protection: Lv, consumed: Lv },
     Immunity { effect: String, max: Option<Lv>, cond: Cond },
     FlameBarrier { amount: Lv },
     BlockDamage { source: DamagePred, cond: Cond },
@@ -137,6 +142,14 @@ pub(crate) fn parse(kind: &str, v: &Value) -> Option<ArmorModule> {
             amount: Lv::parse(v),
             cond: cond(),
         },
+        "damage_to_capacity" => ArmorModule::DamageToCapacity {
+            source: source("source"),
+            multiplier: Lv::parse(&v["multiplier"]),
+            reduce: v["reduce_damage"].as_bool().unwrap_or(false),
+            owner: v["owner"].as_str().map(md::pattern_tc),
+            cond: cond(),
+        },
+        "overshield" => ArmorModule::Overshield { protection: Lv::parse(&v["protection"]), consumed: Lv::parse(&v["consumed"]) },
         "recurrent_protection" => ArmorModule::Recurrent { duration: Lv::int(&v["duration"]), percent: Lv::parse(&v["percent"]), cond: cond() },
         "adjust_damage" => ArmorModule::Adjust {
             formula: Formula::parse(v, &["level", "protection"], Fallback::Add),
@@ -355,6 +368,8 @@ pub(crate) struct Extra {
     pub immunity: HashMap<String, i32>,
     pub looting: u32,
     pub harvest: HashMap<String, u32>,
+    /// Worn edible pieces: (slot, `edible_counter_chance`).
+    pub edible: Vec<(EquipmentSlot, f32)>,
 }
 
 /// ProtectionModule's tick-time part for a module that reads the attacker: kept for the hit.
@@ -442,6 +457,10 @@ enum Act {
     Teleport { target: i32, diameter: i32, chances: i32, cooldown: i32 },
     Wear { slot: EquipmentSlot, amount: i32 },
     Sound { sound: &'static str },
+    /// A capacity bar of the piece in `slot` changed by `add` (CapacitySourceModule.apply with a grant of 1 or -1).
+    Capacity { slot: EquipmentSlot, bar: String, add: i32 },
+    /// EdibleModule.eat on the piece in `slot` (its wearer a player who can eat).
+    Eat { slot: EquipmentSlot },
 }
 
 thread_local! {
@@ -460,6 +479,39 @@ fn queue(wearer: i32, act: Act) {
         }
         a.push((wearer, act));
     });
+}
+
+/// What this tick's queued capacity changes already add to a piece's bar (several hits in one tick).
+fn pending_capacity(wearer: i32, slot: EquipmentSlot, bar: &str) -> i32 {
+    ACTS.with_borrow(|a| {
+        a.iter()
+            .filter(|(w, _)| *w == wearer)
+            .map(|(_, act)| match act {
+                Act::Capacity { slot: s, bar: b, add } if *s == slot && b == bar => *add,
+                _ => 0,
+            })
+            .sum()
+    })
+}
+
+/// OvershieldModule.getProtectionModifier at the hit: for a hit armor can protect from, each overshield piece adds
+/// its protection x the overslime it spends ÷ the most it spends, and the overslime goes.
+pub(crate) fn overshield(extra: &Extra, cx: &HitCx<'_>, wearer: i32) -> f32 {
+    if !DamagePred::CanProtect.matches(cx) {
+        return 0.0;
+    }
+    let mut value = 0.0;
+    for e in &extra.entries {
+        let Some(ArmorModule::Overshield { protection, consumed }) = e.module() else { continue };
+        let slime = md::overslime(&e.stack).0 + pending_capacity(wearer, e.slot, md::ST_OVERSLIME);
+        let target = (consumed.at(e.eff) as i32).max(1);
+        let spent = slime.min(target);
+        if spent > 0 {
+            value += protection.at(e.eff) * spent as f32 / target as f32;
+            queue(wearer, Act::Capacity { slot: e.slot, bar: md::ST_OVERSLIME.to_owned(), add: -spent });
+        }
+    }
+    value
 }
 
 pub(crate) fn flags_of(id: i32) -> Option<u8> {
@@ -482,6 +534,12 @@ pub(crate) fn before_protection(extra: &Extra, cx: &HitCx<'_>, wearer: i32, dama
             && source.matches(cx)
         {
             return true;
+        }
+    }
+    // OnAttackedModifierHook: EdibleModule's chance to eat each worn edible piece.
+    for (slot, chance) in &extra.edible {
+        if md::rand_f32() < *chance {
+            queue(wearer, Act::Eat { slot: *slot });
         }
     }
     // OnAttackedModifierHook.
@@ -611,6 +669,21 @@ pub(crate) fn modify_damage(extra: &Extra, cx: &HitCx<'_>, wearer: i32, mut dama
                 if holds && source.matches(cx) {
                     let ctx = |var: &md::Var| victim.and_then(|v| view_var(v, var));
                     damage = formula.apply_ctx(&[formula.level(e.eff), damage], &e.stack, &ctx);
+                }
+            }
+            Some(ArmorModule::DamageToCapacity { source, multiplier, reduce, owner, .. }) if source.matches(cx) => {
+                let bar = owner.clone().unwrap_or_else(|| e.id.clone());
+                let tm = ToolMods::cached(&e.stack);
+                let cap = tm.as_ref().map_or(0, |tm| super::capacity::capacity(tm, &e.stack, &bar));
+                let current = super::capacity::amount(&e.stack, &bar) + pending_capacity(wearer, e.slot, &bar);
+                if current < cap {
+                    let added = (cap - current).min((damage * multiplier.at(e.eff)).ceil() as i32);
+                    if added > 0 {
+                        queue(wearer, Act::Capacity { slot: e.slot, bar, add: added });
+                        if *reduce {
+                            damage -= added as f32;
+                        }
+                    }
                 }
             }
             Some(ArmorModule::Recurrent { duration, percent, .. }) => {
@@ -772,6 +845,23 @@ fn run_acts(host: &mut dyn ServerHost, wearer: LivingRef, id: i32) {
                 }
             }
             Act::Wear { slot, amount } => super::armor::wear_slot(host, wearer, slot, amount),
+            Act::Eat { slot } => {
+                if let (Some(stack), Some(player)) = (wearer.equipment(&*host, slot), wearer.entity().uuid(host).and_then(|u| host.player(u)))
+                    && player.can_eat(&*host, true).unwrap_or(false)
+                {
+                    super::edible::eat(host, player, slot, &stack);
+                }
+            }
+            Act::Capacity { slot, bar, add } => {
+                if let Some(stack) = wearer.equipment(&*host, slot) {
+                    let tm = ToolMods::of(&*host, &stack);
+                    let mut out = stack.clone();
+                    super::capacity::apply(&tm, &mut out, &bar, add.abs(), add.signum());
+                    if out != stack {
+                        let _ = wearer.set_equipment(host, slot, Some(out));
+                    }
+                }
+            }
             Act::Sound { sound } => {
                 if let (Some(level), Some(at)) = (here(&*host), wearer.entity().position(&*host)) {
                     let _ = level.play_sound(host, sound, at, SoundSource::Players, 1.0, 1.0, None);

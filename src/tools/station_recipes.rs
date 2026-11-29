@@ -285,8 +285,7 @@ fn stat_durability(mats: &Materials, material: &str, stat: &str) -> i32 {
 
 /// CraftCountModifierHook.maxStackSize: 1 for an unstackable item, else the recipe's limit within the item's.
 fn max_size(host: &dyn Host, tool: &ItemStack, recipe: u32) -> u32 {
-    let item = max_stack(host, tool);
-    if item == 1 { 1 } else { recipe.min(item) }
+    super::modifier::craft_count(host, tool, recipe as f32)
 }
 
 /// ToolDamageUtil.repair: the damage less `amount`, at least 0.

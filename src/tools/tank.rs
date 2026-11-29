@@ -132,6 +132,7 @@ pub(crate) fn register(r: &mut dyn Registrar) {
         r.item_capability_before_game(&ITEM_FLUIDS, id, |_, place: &ItemPlace| Some(Box::new(ToolTank { place: place.clone() }) as Box<dyn ResourceHandler<FluidResource>>));
     }
     super::fluid_fx::register(r);
+    super::edible::register(r);
 }
 
 // ---- Fluid effects (FluidEffectManager)

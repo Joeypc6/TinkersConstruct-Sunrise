@@ -291,11 +291,24 @@ pub(crate) fn player_tick(host: &mut dyn ServerHost) {
             m.remove(&id);
         }
     });
-    let worn = worn(&*host, living);
-    super::armor_mods::tick(host, living, &worn.extra);
-    WORN.with_borrow_mut(|m| {
-        m.insert(id, worn);
-    });
+    // The worn pieces' summary is rebuilt every 4th tick (performance budget: an armor change counts up to 3 ticks
+    // late); the abilities run every tick from it.
+    let fresh = crate::perf::now() % 4 == (id as u64) % 4 || WORN.with_borrow(|m| !m.contains_key(&id));
+    if fresh {
+        let worn = worn(&*host, living);
+        WORN.with_borrow_mut(|m| {
+            m.insert(id, worn);
+        });
+    }
+    let extra = WORN.with_borrow_mut(|m| m.get_mut(&id).map(|w| std::mem::take(&mut w.extra)));
+    if let Some(extra) = extra {
+        super::armor_mods::tick(host, living, &extra);
+        WORN.with_borrow_mut(|m| {
+            if let Some(w) = m.get_mut(&id) {
+                w.extra = extra;
+            }
+        });
+    }
     soulbound_tick(host, uuid);
 }
 
@@ -323,6 +336,11 @@ fn worn(host: &dyn ServerHost, living: LivingRef) -> Worn {
         let view = tm.view(sid(&stack));
         for (mid, m, level, l) in super::armor_mods::with_ids(&tm) {
             for (index, module) in m.modules.iter().enumerate() {
+                // EdibleModule.onAttacked: worn edible armor (with hunger) may be eaten when hit.
+                if matches!(module, ModModule::Edible) && super::edible::edible(host, &stack) {
+                    w.extra.edible.push((slot, tool_stat(&stack, super::edible::ST_COUNTER_CHANCE)));
+                    continue;
+                }
                 if matches!(module, ModModule::Armor(_)) {
                     let added = super::armor_mods::note(host, &mut w.extra, &tm, &mid, &m, index, level, l, slot, &stack, living, &kind);
                     w.protection.extend(added);
@@ -433,6 +451,7 @@ pub(crate) fn incoming_damage(level: &mut dyn HitHost, event: &mut LivingIncomin
             };
             value += formula.apply_ctx(&[*lvl, 0.0], stack, &ctx);
         }
+        value += super::armor_mods::overshield(&e.extra, &cx, event.entity);
         Some(Some((value, e.armor, e.toughness, e.tinkers, e.cap)))
     });
     let Some(found) = found else { return false };

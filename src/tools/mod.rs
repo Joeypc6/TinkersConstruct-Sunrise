@@ -6,9 +6,11 @@ pub(crate) mod action;
 pub(crate) mod armor;
 pub(crate) mod armor_mods;
 pub(crate) mod armor_looks;
+pub(crate) mod capacity;
 pub(crate) mod chest;
 pub(crate) mod combat;
 pub(crate) mod data;
+pub(crate) mod edible;
 pub(crate) mod fluid_fx;
 pub(crate) mod grid_recipes;
 pub(crate) mod loot;
@@ -255,24 +257,42 @@ impl ItemPart for Tools {
         crate::compat::push_lines(event.lines, |l| modrecipe::crystal_tooltip(host, event.stack, l));
     }
 
+    /// DurabilityDisplayModifierHook: a shield's or overslime's bar in its colour while it holds some.
+    fn item_bar(&self, host: &dyn ClientHost, event: &mut ItemBarEvent<'_>) {
+        if let Some(bar) = capacity::bar(host, event.stack) {
+            *event.bar = Some(bar);
+        }
+    }
+
     fn use_duration(&self, host: &dyn Host, event: &mut UseDurationEvent<'_>) {
         ranged::use_duration(event);
         fluid_fx::use_duration(host, event);
+        edible::use_duration(host, event);
     }
 
     fn use_animation(&self, host: &dyn Host, event: &mut UseAnimationEvent<'_>) {
         ranged::use_animation(event);
         fluid_fx::use_animation(host, event);
+        edible::use_animation(host, event);
     }
 
     /// SlurpingModule.onUsingTick: a held tool drinking its tank.
     fn on_use_tick(&self, host: HostSide, event: &mut OnUseTickEvent<'_>) {
         if let HostSide::Server(h) = host {
             fluid_fx::use_tick(h, event);
+            edible::use_tick(h, event);
         }
     }
 
     fn use_item(&self, host: HostSide, event: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
+        // EdibleModule.onToolUse: a player who can't eat doesn't start.
+        let refused = match &host {
+            HostSide::Server(h) => edible::use_item(&**h, h.player(event.player), event.stack),
+            HostSide::Client(h) => edible::use_item(&**h, h.local_player(), event.stack),
+        };
+        if refused.is_some() {
+            return refused;
+        }
         match host {
             HostSide::Server(h) => {
                 ensure_ids(&*h);
@@ -333,6 +353,12 @@ impl ItemPart for Tools {
         let _t = crate::perf::t(crate::perf::INVENTORY);
         ensure_ids(&*host);
         let Some(player) = host.players().acting_player() else { return };
+        // Only the worn helmet (slurping) acts every tick; the rest every 20th, before the stack is copied
+        // (performance budget: a tool given unbuilt is built at most a second later).
+        let every20 = player.entity().tick_count(&*host).unwrap_or(1) % 20 == 0;
+        if event.slot != 103 && !every20 {
+            return;
+        }
         // The current stack, owned (the event lends it through its place since hook version 2).
         let Some(stack) = event.place.with_stack(host, |s| s.project()).flatten() else { return };
         // SlurpingModule.onInventoryTick: the worn helmet's drink (slot 103, the head).
@@ -357,7 +383,7 @@ impl ItemPart for Tools {
         }
         let out = match fresh {
             Some(out) => Some(out),
-            None if event.slot < 0 || player.entity().tick_count(&*host).unwrap_or(1) % 20 != 0 || !tool::tool_initialized(&stack) => return,
+            None if event.slot < 0 || !every20 || !tool::tool_initialized(&stack) => return,
             None => modifier::inventory_tick(&*host, &stack),
         };
         if let Some(out) = out {

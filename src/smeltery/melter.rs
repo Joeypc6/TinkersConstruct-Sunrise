@@ -615,6 +615,13 @@ fn melter_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, e: &mut Fie
 /// What clients draw of a block (its tank, the melter's inputs): when it changes they are sent it again
 /// (FluidUpdatePacket, InventorySlotSyncPacket); when its comparator signal changes the comparators read it again
 /// (ITankBlockEntity.onTankContentsChanged); the tank as a broken tank's item keeps it.
+/// A tank (not a melter or alloyer) whose fluid is the one `sync` last sent and noted (its light, comparator and
+/// clients are up to date).
+pub(crate) fn tank_settled(nbt: &Compound, pos: Pos) -> bool {
+    let tank = tank_of(nbt);
+    gs(nbt, "hz_vis").is_some_and(|v| v == format!("{:?}={}", tank.0, tank.1)) && with_rt(|r| r.tanks.iter().any(|(k, t)| k.1 == pos && *t == tank))
+}
+
 pub(crate) fn sync(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, block: &str, e: &mut Fields, capacity: i32) {
     let k = key(&*host, pos);
     let tank = tank_of(&e.nbt);

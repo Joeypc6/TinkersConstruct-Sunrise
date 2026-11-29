@@ -377,6 +377,12 @@ impl BlockEntityPart for Smeltery {
 
     fn block_entity_tick(&self, event: &mut BlockEntityTickEvent<'_>) {
         let _t = crate::perf::t(crate::perf::BE_MELTER);
+        // A tank whose fluid is what its clients last got has nothing to do (`melter::sync`): decided on the
+        // borrowed view, before the fields are copied out (performance budget).
+        let skip = event.subject.with_view(|v| v.id() == TANK_TYPE && melter::tank_settled(v.nbt(), v.position())).unwrap_or(false);
+        if skip {
+            return;
+        }
         crate::tick_fields(event, melter::tick);
     }
 

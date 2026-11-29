@@ -300,9 +300,18 @@ pub(crate) fn block_broken(host: &mut dyn ServerHost, pos: Pos, state: BlockStat
         wear(host, living, cost);
     }
     if effective && stack.count() == 1 {
+        // BlockHarvestModifierHook.startHarvest: the `run_before` capacity grants, once.
+        super::capacity::after(host, living, Hand::Main, 1, true, 1);
         md::after_break(host, living, &stack, hardness, false);
     }
-    let Some((list, checked)) = walk else { return };
+    let Some((list, checked)) = walk else {
+        // finishHarvest: the other grants and the drops' shield, by the blocks harvested.
+        if effective && stack.count() == 1 {
+            super::capacity::after(host, living, Hand::Main, 1, false, 1);
+        }
+        return;
+    };
+    let mut harvested = 1;
     tlog(&format!("aoe from {pos:?}: {} positions (checked {checked})", list.len()));
     IN_AOE.store(true, Ordering::Relaxed);
     for p in list {
@@ -328,10 +337,14 @@ pub(crate) fn block_broken(host: &mut dyn ServerHost, pos: Pos, state: BlockStat
             }
             if effective {
                 md::after_break(host, living, &held, h, true);
+                harvested += 1;
             }
         }
     }
     IN_AOE.store(false, Ordering::Relaxed);
+    if effective {
+        super::capacity::after(host, living, Hand::Main, 1, false, harvested);
+    }
 }
 
 // ---- Tool actions (ToolActionTransformModule)
@@ -372,6 +385,17 @@ fn action_target(action: &str, id: &str) -> Option<String> {
 pub(crate) fn transform_block(host: &mut dyn ServerHost, level: LevelRef, p: Pos, action: &str, sound: &str, ground: bool, event: i32, with_sound: bool) -> bool {
     let Some(old) = level.block_state(&*host, p) else { return false };
     let id = old.block().id(&*host).unwrap_or_default().to_owned();
+    // ExtinguishCampfireModule.transform: a lit campfire goes out (CampfireBlock.dowse) with the fire's hiss.
+    if action == EXTINGUISH {
+        let states = host.block_states();
+        let lit = (id == "minecraft:campfire" || id == "minecraft:soul_campfire") && matches!(old.property(&states, "lit"), Ok(Some(v)) if v == "true");
+        let Some(out) = lit.then(|| old.with(&states, "lit", "false").ok()).flatten() else { return false };
+        if with_sound {
+            let at = [f64::from(p[0]) + 0.5, f64::from(p[1]) + 0.5, f64::from(p[2]) + 0.5];
+            let _ = level.play_sound(host, sound, at, SoundSource::Blocks, 1.0, 1.0, None);
+        }
+        return level.set_block(host, p, out, BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS).unwrap_or(false);
+    }
     if ground {
         let above = level.block_state(&*host, offset(p, [0, 1, 0]));
         if !above.is_some_and(|a| host.block_states().replaceable(a).unwrap_or(false)) {
@@ -468,8 +492,25 @@ pub(crate) fn use_on(host: &mut dyn ServerHost, event: &UseOnEvent<'_>) -> bool 
             }
         }
     }
+    // PlaceGlowModule.afterBlockUse: glow on the clicked face's side, stuck to the face, the tool worn when placed.
+    for (m, _, _) in tm.entries() {
+        for module in &m.modules {
+            let ModModule::PlaceGlow { damage } = module else { continue };
+            let p = [event.pos[0] + event.face[0], event.pos[1] + event.face[1], event.pos[2] + event.face[2]];
+            let toward = crate::smeltery::casting::dir_of_vec(event.face).map(crate::smeltery::casting::opposite).unwrap_or(0);
+            if crate::gadgets::add_glow(host, level, p, toward) {
+                wear(host, living, *damage);
+                let at = [f64::from(p[0]) + 0.5, f64::from(p[1]) + 0.5, f64::from(p[2]) + 0.5];
+                let _ = level.play_sound(host, "minecraft:block.wool.place", at, SoundSource::Blocks, 1.0, 1.0, None);
+            }
+            return true;
+        }
+    }
     false
 }
+
+/// ExtinguishCampfireModule's stand-in tool action.
+pub(crate) const EXTINGUISH: &str = "tconstruct:extinguish_campfire";
 
 /// The crops HarvestModule replants: (block, mature age, the seed taken back from the drops).
 fn crop(id: &str) -> Option<(&'static str, &'static str)> {

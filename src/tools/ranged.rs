@@ -119,6 +119,14 @@ fn shoot(host: &mut dyn ServerHost, living: LivingRef, owner: u128, tool: &ItemS
     nbt.insert(js("damage"), Tag::Double(f64::from(tool_stat(tool, "tconstruct:projectile_damage")).to_bits()));
     nbt.insert(js("crit"), Tag::Byte(i8::from(critical)));
     nbt.insert(js("pickup"), Tag::Byte(if creative { 2 } else { 1 }));
+    // ArrowPierceModule and ProjectileGravityModule (its gravity back after the delay: `tick`).
+    let fx = md::launch_fx(&*host, tool);
+    if fx.pierce > 0 {
+        nbt.insert(js("PierceLevel"), Tag::Byte(fx.pierce.min(127) as i8));
+    }
+    if fx.hover > 0 {
+        nbt.insert(js("NoGravity"), Tag::Byte(1));
+    }
     if let Some(item) = with_count(ammo, 1).and_then(|a| a.to_nbt(&*host)) {
         nbt.insert(js("item"), Tag::Compound(item));
     }
@@ -126,7 +134,43 @@ fn shoot(host: &mut dyn ServerHost, living: LivingRef, owner: u128, tool: &ItemS
     if id.is_none() {
         tlog(&format!("the arrow of {} could not spawn", sid(tool)));
     }
+    if let Some(id) = id {
+        if fx.hover > 0 {
+            HOVER.lock().unwrap_or_else(|e| e.into_inner()).push((id, fx.hover));
+        }
+        // DamageOnShootModule.onProjectileLaunch: the shooter is hurt for each arrow.
+        for (kind, damage) in &fx.hurt_shooter {
+            let _ = e.hurt(host, kind, *damage, None, None);
+        }
+    }
     id
+}
+
+/// Hovering arrows: (entity, ticks until their gravity comes back).
+static HOVER: Mutex<Vec<(u32, i32)>> = Mutex::new(Vec::new());
+
+/// ChannelingModule.tryStrike: where the sky is open, lightning at `at` by the weather's chance, with the trident's
+/// thunder.
+fn channel(host: &mut dyn ServerHost, at: [f64; 3], chances: [f32; 3]) {
+    let Some(level) = here(&*host) else { return };
+    let pos = [at[0].floor() as i32, at[1].floor() as i32, at[2].floor() as i32];
+    if !level.can_see_sky(&*host, pos).unwrap_or(false) {
+        return;
+    }
+    let chance = if level.is_thundering(&*host).unwrap_or(false) {
+        chances[2]
+    } else if level.is_raining(&*host).unwrap_or(false) {
+        chances[1]
+    } else {
+        chances[0]
+    };
+    if chance < 1.0 && md::rand_f32() >= chance {
+        return;
+    }
+    let centre = [f64::from(pos[0]) + 0.5, f64::from(pos[1]), f64::from(pos[2]) + 0.5];
+    let bolt = level.summon(host, "minecraft:lightning_bolt", centre, Compound::new()).ok().flatten().map(EntityRef::id);
+    let _ = level.play_sound(host, "minecraft:item.trident.thunder", centre, SoundSource::Neutral, 5.0, 1.0, None);
+    tlog(&format!("channeling at {pos:?}: {bolt:?}"));
 }
 
 fn sound(host: &mut dyn ServerHost, living: LivingRef, id: &str, pitch: f32) {
@@ -195,7 +239,7 @@ pub(crate) fn release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'
         let Some(a) = a else { break };
         let angle = start + 10.0 * i as f32;
         if let Some(id) = shoot(host, living, uuid, stack, &a, power * 3.0, c >= 1.0, creative || i > 0 && creative, angle) {
-            track_arrow(id, stack);
+            track_arrow(&*host, id, stack);
             super::tank::note_arrow(id, living.entity().id(), stack);
             let pitch = 1.0 / (md::rand_f32() * 0.4 + 1.2) + c * 0.5 + angle / 10.0;
             sound(host, living, "minecraft:entity.arrow.shoot", pitch);
@@ -203,6 +247,8 @@ pub(crate) fn release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'
         }
     }
     wear_hand(host, living, hand, shot);
+    // LaunchCapacityModule: each arrow shot (war charge spends its charge).
+    super::capacity::after(host, living, hand, 2, false, shot);
     event.used = true;
 }
 
@@ -255,13 +301,14 @@ pub(crate) fn use_item(host: HostSide, event: &mut UseItemEvent<'_>) -> Option<I
                     let angle = start + 10.0 * i as f32;
                     // The extra arrows of a load are creative-only pickups, as Java's.
                     if let Some(id) = shoot(host, living, uuid, stack, &ammo, speed, true, creative || i > 0, angle) {
-                        track_arrow(id, stack);
+                        track_arrow(&*host, id, stack);
                         super::tank::note_arrow(id, living.entity().id(), stack);
                         sound(host, living, "minecraft:item.crossbow.shoot", 1.0);
                         shot += 1;
                     }
                 }
                 wear_hand(host, living, event.hand, shot);
+                super::capacity::after(host, living, event.hand, 2, false, shot);
             }
             return Some(InteractionResult::Consume);
         }
@@ -280,6 +327,12 @@ pub(crate) fn use_item(host: HostSide, event: &mut UseItemEvent<'_>) -> Option<I
 pub(crate) struct Flying {
     punch: f32,
     fire: i32,
+    /// FreezingAttackModule's ticks (seconds x 40).
+    freeze: i32,
+    /// ReversePunchModule's pull (before the arrow's 0.8).
+    pull: f32,
+    /// ChannelingModule's chances (clear, rain, thunder).
+    channeling: Option<[f32; 3]>,
     /// The motion it was shot with (the push's direction).
     motion: [f64; 3],
     thrown: Option<f32>,
@@ -290,22 +343,26 @@ pub(crate) struct Flying {
 static LAST_MOTION: Mutex<[f64; 3]> = Mutex::new([0.0; 3]);
 static FLYING: Mutex<Option<HashMap<u32, Flying>>> = Mutex::new(None);
 /// After the hits: (entity, push, fire ticks; -1: a thrown tool to remove), done in the next level tick.
-static AFTER: Mutex<Vec<(u32, [f64; 3], i32)>> = Mutex::new(Vec::new());
+static AFTER: Mutex<Vec<(u32, [f64; 3], i32, i32)>> = Mutex::new(Vec::new());
 
 fn flying() -> std::sync::MutexGuard<'static, Option<HashMap<u32, Flying>>> {
     FLYING.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The launcher's PunchModule (`tconstruct:punch`, 1 a level) and FieryAttackModule (5 s a level) on its arrow.
-fn track_arrow(id: u32, tool: &ItemStack) {
+/// The launcher's PunchModule (`tconstruct:punch`, 1 a level), FieryAttackModule (5 s a level) and
+/// FreezingAttackModule (`freezing`) on its arrow.
+fn track_arrow(host: &dyn Host, id: u32, tool: &ItemStack) {
     let punch = md::modifier_level(tool, "tconstruct:punch") as f32;
     let fire = md::modifier_level(tool, "tconstruct:fiery") * 5 * 20;
-    if punch > 0.0 || fire > 0 {
+    let freeze = super::modifier::freezing_ticks(host, tool);
+    let fx = md::launch_fx(host, tool);
+    let (pull, channeling) = (fx.pull, fx.channeling);
+    if punch > 0.0 || fire > 0 || freeze > 0 || pull > 0.0 || channeling.is_some() {
         let mut f = flying();
         let map = f.get_or_insert_default();
         if map.len() < 4096 {
             let motion = *LAST_MOTION.lock().unwrap_or_else(|e| e.into_inner());
-            map.insert(id, Flying { punch, fire, motion, thrown: None, owner: 0, done: false });
+            map.insert(id, Flying { punch, fire, freeze, pull, channeling, motion, thrown: None, owner: 0, done: false });
         }
     }
 }
@@ -324,32 +381,62 @@ pub(crate) fn impact(host: &mut dyn ServerHost, projectile: u32, entity: Option<
         }
         f
     };
+    let p = host.entity(projectile);
+    if !f.done
+        && let Some(c) = f.channeling
+    {
+        // LauncherHitModifierHook: on an entity at its feet, on a block where the arrow is.
+        let at = entity.and_then(|t| host.entity(t)).or(p).and_then(|e| e.position(&*host));
+        if let Some(at) = at {
+            channel(host, at, c);
+        }
+    }
     let Some(target) = entity else { return false };
     if f.done {
         return true;
     }
-    let p = host.entity(projectile);
     let Some(e) = host.entity(target) else { return f.thrown.is_some() };
     if let Some(damage) = f.thrown {
         let owner = host.entity(f.owner);
         let took = e.hurt(host, "minecraft:thrown", damage, p, owner);
         tlog(&format!("thrown tool hit {target}: {damage} damage ({took:?})"));
-        AFTER.lock().unwrap_or_else(|e| e.into_inner()).push((projectile, [0.0; 3], -1));
+        AFTER.lock().unwrap_or_else(|e| e.into_inner()).push((projectile, [0.0; 3], -1, 0));
         return true;
     }
     // AbstractArrow.doKnockback: the arrow's horizontal motion, normalized, x punch x 0.6, and 0.1 up.
     let v = p.and_then(|p| p.velocity(&*host)).filter(|v| v[0] != 0.0 || v[2] != 0.0).unwrap_or(f.motion);
     let len = (v[0] * v[0] + v[2] * v[2]).sqrt();
     let k = f64::from(f.punch) * 0.6;
-    let push = if k > 0.0 && len > 1.0e-4 { [v[0] / len * k, 0.1, v[2] / len * k] } else { [0.0; 3] };
-    AFTER.lock().unwrap_or_else(|e| e.into_inner()).push((target, push, f.fire));
+    let mut push = if k > 0.0 && len > 1.0e-4 { [v[0] / len * k, 0.1, v[2] / len * k] } else { [0.0; 3] };
+    // ReversePunchModule: toward the shooter, the amount + 0.8 (an arrow), less the target's knockback resistance.
+    if f.pull > 0.0 && len > 1.0e-4 {
+        let resist = LivingRef::new(e).attribute_value(&*host, "minecraft:knockback_resistance").unwrap_or(0.0);
+        let amount = f64::from(f.pull + 0.8) * (1.0 - resist).max(0.0);
+        push = [push[0] - v[0] / len * amount, 0.1, push[2] - v[2] / len * amount];
+    }
+    AFTER.lock().unwrap_or_else(|e| e.into_inner()).push((target, push, f.fire, f.freeze));
     false
 }
 
 /// The level tick after the hits: the pushes and fires, and the thrown tools that hit removed.
 pub(crate) fn tick(host: &mut dyn ServerHost) {
+    // ProjectileGravityModule's scheduled task: gravity back on.
+    let due: Vec<u32> = {
+        let mut h = HOVER.lock().unwrap_or_else(|e| e.into_inner());
+        h.iter_mut().for_each(|x| x.1 -= 1);
+        let due = h.iter().filter(|x| x.1 <= 0).map(|x| x.0).collect();
+        h.retain(|x| x.1 > 0);
+        due
+    };
+    for id in due {
+        if let Some(e) = host.entity(id) {
+            let mut c = Compound::new();
+            c.insert(js("NoGravity"), Tag::Byte(0));
+            let _ = e.merge_nbt(host, c);
+        }
+    }
     let list = std::mem::take(&mut *AFTER.lock().unwrap_or_else(|e| e.into_inner()));
-    for (id, push, fire) in list {
+    for (id, push, fire, freeze) in list {
         let Some(e) = host.entity(id) else { continue };
         if fire < 0 {
             if let Some(m) = flying().as_mut() {
@@ -368,6 +455,9 @@ pub(crate) fn tick(host: &mut dyn ServerHost) {
             c.insert(js("Fire"), Tag::Short(fire.min(i32::from(i16::MAX)) as i16));
             let ok = e.merge_nbt(host, c);
             tlog(&format!("fiery arrow on {id}: {fire} ticks ({ok})"));
+        }
+        if freeze > 0 {
+            super::modifier::freeze(host, e, freeze);
         }
     }
 }
@@ -409,7 +499,7 @@ fn throw(host: HostSide, event: &mut UseItemEvent<'_>, stack: &ItemStack) -> Opt
     sound(host, living, "tconstruct:throw.shuriken", 0.4 / (md::rand_f32() * 0.4 + 0.8));
     let id = shoot(host, living, uuid, stack, &one, velocity, false, creative, 0.0)?;
     let owner = p.entity().id();
-    flying().get_or_insert_default().insert(id, Flying { punch: 0.0, fire: 0, motion: [0.0; 3], thrown: Some(damage), owner, done: false });
+    flying().get_or_insert_default().insert(id, Flying { punch: 0.0, fire: 0, freeze: 0, pull: 0.0, channeling: None, motion: [0.0; 3], thrown: Some(damage), owner, done: false });
     tlog(&format!("thrown {}: {damage} damage at {velocity}", sid(stack)));
     if !creative {
         let place = ItemPlace::PlayerHand { player: uuid, hand: event.hand };

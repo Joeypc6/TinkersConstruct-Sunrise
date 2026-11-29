@@ -542,6 +542,38 @@ pub(crate) enum ModModule {
     Requirements { requirement: ToolPred, key: String },
     Transform { action: String, sound: String, require_ground: bool, event: i32, cond: Cond },
     FieryAttack { seconds: Lv },
+    /// FreezingAttackModule: the target's frozen ticks to max(now, 140) + seconds x 40, its fire out.
+    FreezingAttack { seconds: Lv },
+    /// CraftCountModule: a crafted stack's count times `multiplier`.
+    /// The launcher's modules on its arrows: ArrowPierceModule (pierce level), ProjectileGravityModule (no gravity for
+    /// `delay` ticks), DamageOnShootModule (hurts the shooter), ReversePunchModule (pulls the target back) and
+    /// ChannelingModule (lightning on what it hits, by the weather's chance).
+    ArrowPierce { amount: Lv, cond: Cond },
+    ProjectileGravity { delay: Lv },
+    DamageOnShoot { damage: f32, kind: String, cond: Cond },
+    ReversePunch { amount: Lv },
+    Channeling { clear: f32, rain: f32, thunder: f32 },
+    /// The capacity bars (CapacityBarModule: `capacity` x the `multiplier` stat's multiplier, kept in the persistent
+    /// data under the modifier's id), the shield that spends them before durability (DurabilityShieldModule, drawn in
+    /// `color`), and what fills or drains them (`owner`: another modifier's bar, as overwield's overslime):
+    /// LootToCapacityModule, MeleeCapacityModule, MiningCapacityModule, LaunchCapacityModule. See `capacity`.
+    CapacityBar { capacity: Lv, multiplier: Option<String> },
+    DurabilityShield { cost: Lv, color: u32 },
+    LootToCapacity { consume: String, amount: i32, chance: Lv, owner: Option<String>, cond: Cond },
+    MeleeCapacity { grant: Lv, before: bool, owner: Option<String>, cond: Cond },
+    MiningCapacity { grant: Lv, before: bool, owner: Option<String>, cond: Cond },
+    LaunchCapacity { grant: Lv, owner: Option<String>, cond: Cond },
+    /// PlaceGlowModule: right click on a face puts glow in front of it, `damage` durability.
+    PlaceGlow { damage: i32 },
+    /// EdibleModule (eating the tool: `edible`).
+    Edible,
+    /// The EdibleEffectHook modules, run when the tool is eaten: durability used, a random effect cured, an effect
+    /// removed, and the item whose particles show (`edible_representative_item`).
+    EdibleDurability { usage: Lv, cond: Cond },
+    EdibleCureRandom { cond: Cond },
+    EdibleRemoveEffect { effect: String, cond: Cond },
+    EdibleItem { item: String, cond: Cond },
+    CraftCount { multiplier: Lv, cond: Cond },
     Lifesteal { percent: Lv, level: (i32, i32) },
     /// AttributeModule (3D): `attribute` (Java's id), `op` (0 add, 1 multiply base, 2 multiply total), the slots it
     /// applies in, the tool and modifier level conditions.
@@ -562,6 +594,11 @@ pub(crate) enum ModModule {
     /// The armor abilities (protection extras, walkers, counters, equip changes, view): `armor_mods`.
     Armor(Box<super::armor_mods::ArmorModule>),
     Other,
+}
+
+#[cfg(test)]
+pub(crate) fn parse_module_for_test(v: &Value) -> ModModule {
+    parse_module(v)
 }
 
 fn parse_module(v: &Value) -> ModModule {
@@ -643,7 +680,51 @@ fn parse_module(v: &Value) -> ModModule {
             event: v["event_id"].as_i64().map_or(-1, |e| e as i32),
             cond: cond(),
         },
+        // ExtinguishCampfireModule: a block transform (with its AOE) that puts out lit campfires.
+        "campfire_extinguish" => ModModule::Transform {
+            action: super::action::EXTINGUISH.to_owned(),
+            sound: "minecraft:entity.generic.extinguish_fire".to_owned(),
+            require_ground: false,
+            event: -1,
+            cond: cond(),
+        },
+        "place_glow" => ModModule::PlaceGlow { damage: v["tool_damage"].as_i64().unwrap_or(0) as i32 },
         "fiery_attack" => ModModule::FieryAttack { seconds: Lv::parse(&v["seconds"]) },
+        "freezing_attack" => ModModule::FreezingAttack { seconds: Lv::parse(&v["seconds"]) },
+        "craft_count" => ModModule::CraftCount { multiplier: Lv::parse(&v["multiplier"]), cond: cond() },
+        "edible" => ModModule::Edible,
+        "capacity_bar" => ModModule::CapacityBar { capacity: Lv::parse(v), multiplier: v["multiplier"].as_str().map(pattern_tc) },
+        "durability_shield" => ModModule::DurabilityShield {
+            cost: if v["cost"].is_null() { Lv::parse(&serde_json::json!({"flat": 1})) } else { Lv::parse(&v["cost"]) },
+            color: u32::from_str_radix(v["color"].as_str().unwrap_or("FFFFFF").trim_start_matches('#'), 16).unwrap_or(0xFFFFFF),
+        },
+        "loot_to_capacity" => ModModule::LootToCapacity {
+            consume: v["consume"]["tag"].as_str().map(|t| format!("#{}", pattern_mc(t))).or_else(|| v["consume"]["item"].as_str().map(pattern_mc)).unwrap_or_default(),
+            amount: v["amount"].as_i64().unwrap_or(1) as i32,
+            chance: Lv::parse(&v["chance"]),
+            owner: v["owner"].as_str().map(pattern_tc),
+            cond: cond(),
+        },
+        "melee_capacity" => ModModule::MeleeCapacity { grant: Lv::parse(&v["grant"]), before: v["run_before"].as_bool().unwrap_or(false), owner: v["owner"].as_str().map(pattern_tc), cond: cond() },
+        "mining_capacity" => ModModule::MiningCapacity { grant: Lv::parse(&v["grant"]), before: v["run_before"].as_bool().unwrap_or(false), owner: v["owner"].as_str().map(pattern_tc), cond: cond() },
+        "launch_capacity" => ModModule::LaunchCapacity { grant: Lv::parse(&v["grant"]), owner: v["owner"].as_str().map(pattern_tc), cond: cond() },
+        "arrow_pierce" => ModModule::ArrowPierce { amount: Lv::parse(v), cond: cond() },
+        "projectile_gravity" => ModModule::ProjectileGravity { delay: Lv::parse(v) },
+        "damage_on_shoot" => ModModule::DamageOnShoot {
+            damage: v["damage"].as_f64().unwrap_or(0.0) as f32,
+            kind: pattern_tc(v["damage_type"].as_str().unwrap_or("")),
+            cond: cond(),
+        },
+        "reverse_punch" => ModModule::ReversePunch { amount: Lv::parse(v) },
+        "channeling" => ModModule::Channeling {
+            clear: v["chance_clear"].as_f64().unwrap_or(0.0) as f32,
+            rain: v["chance_rain"].as_f64().unwrap_or(0.0) as f32,
+            thunder: v["chance_thunder"].as_f64().unwrap_or(0.0) as f32,
+        },
+        "edible_consume_durability" => ModModule::EdibleDurability { usage: Lv::parse(&v["durability_usage"]), cond: cond() },
+        "edible_cure_random_effect" => ModModule::EdibleCureRandom { cond: cond() },
+        "edible_remove_effect" => ModModule::EdibleRemoveEffect { effect: pattern_mc(v["effect"].as_str().unwrap_or("")), cond: cond() },
+        "edible_representative_item" => ModModule::EdibleItem { item: pattern_mc(v["representative_item"].as_str().unwrap_or("")), cond: cond() },
         // GoldenAttributeModule: an attribute of the armor piece in the slot it is worn in (chrysophilite).
         "golden_attribute" => ModModule::Attribute {
             attribute: v["attribute"].as_str().unwrap_or("").to_owned(),
@@ -894,7 +975,9 @@ pub(crate) fn item_tags(host: &dyn Host) -> Arc<ItemTags> {
     }
     let t = Arc::new(ItemTags { sets: Mutex::new(HashMap::new()), host_key: key });
     // Every tag a module's tool predicate names, and the stats' tags (IToolStat.supports).
-    let mut names: HashSet<String> = ["durability", "held", "melee", "melee/weapon", "harvest", "armor", "ranged", "ranged/launcher", "ammo", "fishing_rods"].iter().map(|s| format!("tconstruct:modifiable/{s}")).collect();
+    let mut names: HashSet<String> = ["durability", "held", "melee", "melee/weapon", "harvest", "armor", "ranged", "ranged/launcher", "ammo", "fishing_rods", "interactable/charge"].iter().map(|s| format!("tconstruct:modifiable/{s}")).collect();
+    // LootToCapacityModule's `consume` ingredient (stoneshield).
+    names.insert("tconstruct:stoneshields".to_owned());
     fn walk(v: &Value, out: &mut HashSet<String>) {
         match v {
             Value::Object(o) => {
@@ -1143,6 +1226,8 @@ fn stat_supports(tags: &ItemTags, stat: &str, item: &str) -> bool {
         "tconstruct:velocity" | "tconstruct:accuracy" => tag("ranged") || tag("ammo"),
         "tconstruct:projectile_damage" => tag("ranged/launcher") || tag("ammo"),
         "tconstruct:sea_luck" | "tconstruct:lure" => tag("fishing_rods"),
+        // EdibleModule.VALID_TOOLS: `#modifiable/interactable/charge` or `#modifiable/armor`.
+        "tconstruct:hunger" | "tconstruct:saturation" | "tconstruct:eat_duration" | "tconstruct:edible_counter_chance" => tag("interactable/charge") || tag("armor"),
         _ => true,
     }
 }
@@ -1365,6 +1450,11 @@ impl ToolMods {
         self.mods.iter().zip(&self.effective).filter_map(|((id, l), e)| Some((self.reg.get(id)?.clone(), *l, *e))).collect()
     }
 
+    /// `entries` with each modifier's id.
+    pub(crate) fn named(&self) -> Vec<(String, Arc<Modifier>, i32, f32)> {
+        self.mods.iter().zip(&self.effective).filter_map(|((id, l), e)| Some((id.clone(), self.reg.get(id)?.clone(), *l, *e))).collect()
+    }
+
     pub(crate) fn view<'a>(&'a self, item: &'a str) -> ToolView<'a> {
         ToolView { item, mods: &self.mods, upgrades: &self.upgrades, tags: &self.tags }
     }
@@ -1455,7 +1545,7 @@ pub(crate) fn break_speed(host: &dyn Host, player: Option<LivingRef>, stack: &It
 /// is worn.
 pub(crate) fn tool_damage(host: &dyn Host, stack: &mut ItemStack, mut amount: i32) -> i32 {
     let tm = ToolMods::of(host, stack);
-    for (m, level, l) in tm.entries() {
+    for (id, m, level, l) in tm.named() {
         for module in &m.modules {
             match module {
                 // ReduceToolDamageModule: p ≥ 1 none, else each point kept with chance 1 − p.
@@ -1473,6 +1563,11 @@ pub(crate) fn tool_damage(host: &dyn Host, stack: &mut ItemStack, mut amount: i3
             if amount <= 0 {
                 return 0;
             }
+        }
+        // DurabilityShieldModule.onDamageTool for the composable shields (stoneshield, frostshield, barkskin).
+        amount = super::capacity::shield_damage(&tm, stack, &id, &m, l, amount);
+        if amount <= 0 {
+            return 0;
         }
         // DurabilityShieldModule.onDamageTool: the pool takes what it can.
         if m.code == Code::Overslime {
@@ -1510,6 +1605,90 @@ pub(crate) fn repair_factor_with(tm: &ToolMods, stack: &ItemStack) -> f32 {
     factor
 }
 
+/// FreezingAttackModule.freeze: an entity that can freeze (not `#freeze_immune_entity_types`) gets `ticks` on top of
+/// the 140 a freeze needs, and its fire put out.
+pub(crate) fn freeze(host: &mut dyn ServerHost, e: EntityRef, ticks: i32) {
+    let kind = e.kind(&*host).and_then(|k| k.id(&*host)).as_deref().unwrap_or("").to_owned();
+    if ticks <= 0 || host.entity_type_in_tag(&kind, "minecraft:freeze_immune_entity_types") {
+        return;
+    }
+    let now = e.ticks_frozen(&*host).unwrap_or(0);
+    let _ = e.set_ticks_frozen(host, now.max(140) + ticks);
+    let _ = e.set_remaining_fire_ticks(host, 0);
+}
+
+/// CraftCountModifierHook.maxStackSize: 1 for an unstackable item; else `count` through every `craft_count` module
+/// (0 once any brings it to 0), at most the item's stack size.
+pub(crate) fn craft_count(host: &dyn Host, stack: &ItemStack, count: f32) -> u32 {
+    let item = crate::smeltery::util::max_stack(host, stack);
+    if item == 1 {
+        return 1;
+    }
+    let tm = ToolMods::of(host, stack);
+    let mut count = count;
+    for (m, level, l) in tm.entries() {
+        for module in &m.modules {
+            if let ModModule::CraftCount { multiplier, cond } = module
+                && cond.matches(&tm.reg, &tm.view(sid(stack)), level)
+            {
+                count *= multiplier.at(l);
+                if count <= 0.0 {
+                    return 0;
+                }
+            }
+        }
+    }
+    (count.min(item as f32)) as u32
+}
+
+/// What a launcher's modules do to the arrows it shoots (ProjectileLaunch/Shoot/Hit hooks on the launcher).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct LaunchFx {
+    /// AbstractArrow.setPierceLevel.
+    pub pierce: i32,
+    /// Ticks without gravity.
+    pub hover: i32,
+    /// (damage type, damage) on the shooter per arrow.
+    pub hurt_shooter: Vec<(String, f32)>,
+    /// ReversePunchModule's amount (before the arrow's 0.8).
+    pub pull: f32,
+    /// ChannelingModule's chances: clear, rain, thunder.
+    pub channeling: Option<[f32; 3]>,
+}
+
+pub(crate) fn launch_fx(host: &dyn Host, stack: &ItemStack) -> LaunchFx {
+    let tm = ToolMods::of(host, stack);
+    let mut fx = LaunchFx::default();
+    for (m, level, l) in tm.entries() {
+        let ok = |c: &Cond| c.matches(&tm.reg, &tm.view(sid(stack)), level);
+        for module in &m.modules {
+            match module {
+                ModModule::ArrowPierce { amount, cond } if ok(cond) => fx.pierce = fx.pierce.max(amount.at(l) as i32),
+                ModModule::ProjectileGravity { delay } => fx.hover = fx.hover.max(delay.at(l) as i32),
+                ModModule::DamageOnShoot { damage, kind, cond } if ok(cond) => fx.hurt_shooter.push((kind.clone(), damage * l)),
+                ModModule::ReversePunch { amount } => fx.pull += amount.at(l),
+                ModModule::Channeling { clear, rain, thunder } => fx.channeling = Some([*clear, *rain, *thunder]),
+                _ => {}
+            }
+        }
+    }
+    fx
+}
+
+/// The frozen ticks a tool's `freezing_attack` modules give a hit (its projectiles' ProjectileHitModifierHook).
+pub(crate) fn freezing_ticks(host: &dyn Host, stack: &ItemStack) -> i32 {
+    let tm = ToolMods::of(host, stack);
+    let mut ticks = 0;
+    for (m, _, l) in tm.entries() {
+        for module in &m.modules {
+            if let ModModule::FreezingAttack { seconds } = module {
+                ticks += (seconds.at(l) * 40.0) as i32;
+            }
+        }
+    }
+    ticks
+}
+
 /// After a melee hit landed: `weapon_mob_effect`s on the target, `tool_usage_mob_effect`s on the attacker, fiery's
 /// fire, lacerating's bleeding, insatiable's and necrotic's (lifesteal) halves.
 pub(crate) fn after_hit(host: &mut dyn ServerHost, attacker: LivingRef, stack: &ItemStack, target: u32) {
@@ -1535,6 +1714,7 @@ pub(crate) fn after_hit(host: &mut dyn ServerHost, attacker: LivingRef, stack: &
                     let ticks = seconds.at(l).round() as i32 * 20;
                     let _ = target_entity.set_remaining_fire_ticks(host, ticks);
                 }
+                ModModule::FreezingAttack { seconds } => freeze(host, target_entity, (seconds.at(l) * 40.0) as i32),
                 ModModule::Lifesteal { percent, level: range } if living && (range.0..=range.1).contains(&level) => {
                     let heal = percent.at(l) * tool_stat(stack, ST_ATTACK_DAMAGE);
                     if heal > 0.0 {
@@ -1665,6 +1845,11 @@ pub(crate) fn modifier_lines(host: &dyn ClientHost, stack: &ItemStack, context: 
             let (pool, cap) = overslime(stack);
             let plain = lang(host, &m.key, "Overslime");
             out.push((format!("{plain}: {pool} / {cap}"), color));
+        } else if m.modules.iter().any(|x| matches!(x, ModModule::CapacityBar { .. })) {
+            // CapacityBarValidator.getDisplayName: the name with the bar's amount and capacity.
+            let tm = ToolMods::of(host, stack);
+            let cap = super::capacity::capacity(&tm, stack, &e.id);
+            out.push((format!("{name}: {} / {cap}", super::capacity::amount(stack, &e.id)), color));
         } else {
             out.push((name, color));
         }

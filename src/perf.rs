@@ -54,7 +54,15 @@ impl Drop for Timer {
 }
 
 /// Called once per server tick (the overworld's level tick); every 200 ticks logs the sums and starts again.
+/// Server ticks since start (staggered retries; always counted).
+pub(crate) static SERVER_TICKS: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn now() -> u64 {
+    SERVER_TICKS.load(Relaxed)
+}
+
 pub(crate) fn server_tick() {
+    SERVER_TICKS.fetch_add(1, Relaxed);
     if !crate::smeltery::util::debug_on() {
         return;
     }

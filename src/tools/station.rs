@@ -376,7 +376,11 @@ fn tool_building(host: &dyn Host, inputs: &[Option<ItemStack>]) -> (Option<ItemS
         if def.is_some() && !write_tool(host, &mut tool, &list) {
             continue;
         }
-        let count = r.count.min(max_stack(host, &tool)).max(1);
+        // ToolBuildingRecipe: the output count through the tool's `craft_count` modules (cheap, economical).
+        let count = super::modifier::craft_count(host, &tool, r.count as f32);
+        if count == 0 {
+            continue;
+        }
         let Some(tool) = with_count(&tool, count) else { continue };
         let uses = inputs.iter().enumerate().filter_map(|(i, s)| Some(Use::Shrink { slot: i + 1, item: s.clone()?, amount: 1 })).collect();
         return (Some(tool), uses);

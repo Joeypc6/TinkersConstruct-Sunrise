@@ -64,6 +64,32 @@ Updated 2026-11-26 by the Tinkers session.
 
 ## Not done / next
 
+- On the next base past rollup 269: the casting table and basin's cooling result fades in with
+  `BlockEntityDrawContext::item_tinted` (sunrise#7112, our #5175); today it shows from half way (README, gaps).
+
+- In game on 54595dff31 (2026-11-29, profile tcon264, offscreen, muted):
+  - Pour chain (seared tank, faucet, 3 channels, 3 basins): every basin cast an iron block.
+  - Freezing: one hit left a cow at 454 frozen ticks (140 + 320, minus thaw).
+  - Savory on an iron sword: food 0 -> 1, saturation 0.8, 8 durability, one random effect cured.
+  - Stoneshield: no stone consumed in 15 blocks. Fixed: the breaker is matched by UUID (needs a retest).
+  - 0 panics or errors in the game log.
+- Performance (budget 0.1 ms/tick): with the debug flag, Tinkers cost about 1.2 ms/tick with the 7 casting blocks
+  above (0.65 ms the casting block entities, 0.38 ms capability lookups). Fix in progress: idle casting blocks are
+  skipped from their saved fields, stalled channels retry every 4th tick, and the inventory tick does nothing until
+  its 20-tick turn. Measured again (same chain, idle): about 0.2 ms/tick (casting 0.12 ms for 7 blocks, player
+  tick 0.035 ms, tank 0.01 ms). Next build: channels and waiting faucets throttled only after 20 idle ticks (pours keep
+  Java's pace), retried every 8th tick. Client bench 8 with the blocks in view: 30 fps cap, CPU 6.6 ms avg.
+
+- Entity types: 4 of 16 ported (glow ball, EFLN, flint and quartz shuriken; Java has no `earth_slime` type).
+  The other 12 wait for Sunrise APIs claimed for us in Sunrise PRs (2026-11-28); spec in docs/ENTITY-API-NEEDS.md:
+  sunrise#6131 (arrow and crystalshot, thrown tool, thrown shuriken, fishing bobber), #5174 (sky slime, ender slime,
+  terracube), #7137 (fancy item frame, armor stand), #7149 (fireball), #7150 (fluid spit). Use each as it lands.
+- Modifier module types (2026-11-28, from the data): 152 types; 95 handled before tonight, batches 1-4 add 22 (117 of 152); the edible armor counter is in too
+  (edible x5, freezing_attack, craft_count, arrow_pierce, projectile_gravity, damage_on_shoot, reverse_punch,
+  channeling, capacity_bar, durability_shield, loot/melee/mining/launch_capacity, campfire_extinguish, place_glow,
+  damage_to_capacity, overshield).
+  Open from those: none.
+
 - In-game checks owed (2026-11-27, ported untested): the held-tool slurp writes the finished stack inside `on_use_tick`; check Sunrise doesn't write the old stack back. Spitting waits on sunrise#6131; `interact`, `potion`, `potion_cloud` and the calcified effect aren't ported.
 - Done 2026-11-28 on the main base (tools/apply_6118.py, `fluids::world_block`): sunrise#6118. Was: on a base with rollup 241 (fdf9d341c1): sunrise#6118 merged, so set `{"world": {"block": "tconstruct:<name>_fluid"}}` on the 74 molten fluids, and give the 5 tank-only ones (sky_slime, ender_slime, seared_stone, scorched_stone, meat_soup) world blocks the same way. sunrise#6137 merged (#6129): drop the workarounds made only for vanilla biome/structure tag binding (optional `#minecraft:*` refs in the island biome tags). #6120 merged as sunrise#6152 (main 7ef0e790de): on a base at or after that, the `tconstruct:*` damage-tag entries may go back to required (optional also binds); keep them optional on ba1f24e.
 - Done 2026-11-26: audit #4 alloyer (src/smeltery/alloyer.rs; the screen draws only Tinkers' own tanks as inputs, since capabilities are server-only), and screen blocks claim the click on the client (no placement flicker). Next: audit #5 armor abilities, then the Ender IO API.

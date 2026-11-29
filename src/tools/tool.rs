@@ -23,7 +23,7 @@ pub(crate) const C_STATS: &str = "tconstruct:stats";
 pub(crate) const C_MODIFIERS: &str = "tconstruct:modifiers";
 
 /// ToolStats: id, default, min, max.
-pub(crate) const TOOL_STATS: [(&str, f32, f32, f32); 19] = [
+pub(crate) const TOOL_STATS: [(&str, f32, f32, f32); 23] = [
     ("tconstruct:durability", 1.0, 1.0, 2_147_483_647.0),
     ("tconstruct:use_item_speed", 0.2, 0.0, 1.0),
     ("tconstruct:attack_damage", 0.0, 0.0, 2048.0),
@@ -44,6 +44,11 @@ pub(crate) const TOOL_STATS: [(&str, f32, f32, f32); 19] = [
     ("tconstruct:overslime", 0.0, 0.0, 2_147_483_647.0),
     // ToolTankHelper.CAPACITY_STAT (CapacityStat: 0 by default; the tank modifiers boost it).
     ("tconstruct:tank_capacity", 0.0, 0.0, 2_147_483_647.0),
+    // EdibleModule's stats (the tools that charge on right click, and armor).
+    ("tconstruct:hunger", 0.0, 0.0, 200.0),
+    ("tconstruct:saturation", 0.0, 0.0, 200.0),
+    ("tconstruct:eat_duration", 16.0, 0.0, 100.0),
+    ("tconstruct:edible_counter_chance", 0.0, 0.0, 1.0),
 ];
 pub(crate) const ST_DURABILITY: &str = "tconstruct:durability";
 pub(crate) const ST_ATTACK_DAMAGE: &str = "tconstruct:attack_damage";
@@ -590,6 +595,9 @@ pub(crate) fn hurt_enemy(host: &mut dyn ServerHost, stack: &ItemStack, target: u
     }
     if tool_initialized(stack) && !tool_broken(stack) {
         md::after_hit(host, living, stack, target);
+        // MeleeCapacityModule (`run_before` and after alike: the hit has landed by now).
+        super::capacity::after(host, living, Hand::Main, 0, true, 1);
+        super::capacity::after(host, living, Hand::Main, 0, false, 1);
         // SpillingModule.afterMeleeHit: the tank's fluid on the target.
         if let Some(held) = living.hand_item(&*host, Hand::Main) {
             if let Some(out) = super::tank::spill(host, living, &held, target) {
