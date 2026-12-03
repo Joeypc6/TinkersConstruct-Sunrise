@@ -260,7 +260,7 @@ pub(super) fn apply_leaf(host: &mut dyn ServerHost, effect: &Value, level: f32, 
                 return false;
             }
             let push = [d[0] / len * k, d[1] / len * k, d[2] / len * k];
-            let ok = target.push(host, push);
+            let ok = target.push(host, push).and_then(|()| target.sync_velocity(host)).is_ok();
             tlog(&format!("fluid push {push:?}: {ok}"));
             ok
         }
@@ -468,7 +468,7 @@ pub(crate) fn note_arrow(id: u32, owner: u32, tool: &ItemStack) {
 pub(crate) fn arrow_hit(host: &mut dyn ServerHost, projectile: u32, target: Option<u32>) {
     let Some((owner, f, n, level)) = ARROWS.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|m| m.remove(&projectile)) else { return };
     let (Some(t), Some(o)) = (target.and_then(|t| host.entity(t)), host.entity(owner)) else { return };
-    let dir = host.entity(projectile).and_then(|p| p.velocity(&*host));
+    let dir = host.entity(projectile).and_then(|p| p.delta_movement(&*host));
     PUSH_DIR.with(|d| d.set(dir));
     let spent = apply_to_entity(host, &f, n, level as f32, LivingRef::new(o), t);
     PUSH_DIR.with(|d| d.set(None));

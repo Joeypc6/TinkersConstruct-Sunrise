@@ -560,7 +560,7 @@ fn punji_hurt(host: &mut dyn ServerHost, entity: EntityRef, pos: Pos, state: Blo
         return;
     }
     // fallDistance: no read of it; the fall speed gives it (v^2 / 2g, g 0.08 a tick^2) while falling.
-    let vy = entity.velocity(&*host).map_or(0.0, |v| v[1]);
+    let vy = entity.delta_movement(&*host).map_or(0.0, |v| v[1]);
     let fall = if vy < -0.0785 { (vy * vy / 0.16) as f32 } else { 0.0 };
     let damage = if fall > 0.0 { 1.0 + fall + 1.0 } else { 1.0 };
     let _ = entity.hurt(host, "minecraft:cactus", damage, None, None);
@@ -814,7 +814,7 @@ pub(crate) fn player_tick(host: &mut dyn ServerHost) {
         mine
     };
     for v in bounces {
-        let ok = entity.set_velocity(host, v);
+        let ok = entity.set_delta_movement(host, v).and_then(|()| entity.sync_velocity(host)).is_ok();
         let _ = entity.play_sound(host, "tconstruct:slimy_bounce", 1.0, 1.0);
         tlog(&format!("bounce {v:?}: {ok}"));
     }
@@ -826,7 +826,7 @@ pub(crate) fn player_tick(host: &mut dyn ServerHost) {
         sneaking: entity.is_shift_key_down(&*host).unwrap_or(false),
         step: living.attribute_value(&*host, "minecraft:step_height").unwrap_or(0.6) - 0.6,
         gravity: living.attribute_value(&*host, "minecraft:gravity").unwrap_or(0.08),
-        velocity: entity.velocity(&*host).unwrap_or([0.0; 3]),
+        velocity: entity.delta_movement(&*host).unwrap_or([0.0; 3]),
     };
     SEEN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(entity.id(), seen);
     double_jump(host, entity, living, boots.as_ref());
@@ -1098,7 +1098,9 @@ pub(crate) fn client_jump_push(host: &mut dyn ClientHost) {
             _ => 0.0,
         };
         let up = target - vy;
-        host.push_player([0.0, up, 0.0]);
+        if let Some(player) = host.local_player() {
+            let _ = player.entity().push(host, [0.0, f64::from(up), 0.0]);
+        }
         tlog(&format!("double jump push {up:.2} (speed {vy:.2} -> {target:.2})"));
     }
 }
@@ -1158,7 +1160,7 @@ fn double_jump(host: &mut dyn ServerHost, entity: EntityRef, living: LivingRef, 
         tlog(&format!("jump input: ground {ground}, extra {extra}, used {used}"));
     }
     if jumping && !was && !ground && extra > used {
-        let v = entity.velocity(&*host).unwrap_or([0.0; 3]);
+        let v = entity.delta_movement(&*host).unwrap_or([0.0; 3]);
         let boost = key("minecraft:jump_boost").and_then(|k| living.effect(&*host, k)).map_or(0.0, |e| 0.1 * f64::from(e.amplifier + 1));
         let mut nv = [v[0], 0.42 + boost, v[2]];
         if host.players().acting_player().is_some_and(|p| p.entity().id() == entity.id()) && v[0].hypot(v[2]) > 0.2 {
@@ -1169,7 +1171,7 @@ fn double_jump(host: &mut dyn ServerHost, entity: EntityRef, living: LivingRef, 
                 nv[2] += r.cos() * 0.2;
             }
         }
-        let mut ok = entity.set_velocity(host, nv);
+        let mut ok = entity.set_delta_movement(host, nv).and_then(|()| entity.sync_velocity(host)).is_ok();
         if !ok && host.players().acting_player().is_some_and(|p| p.entity().id() == entity.id()) {
             // The host's own player: its client moves it, so the jump goes there as a push (to 0.42 up from now).
             *JUMP_PUSH.lock().unwrap_or_else(|e| e.into_inner()) = Some(nv[1] as f32);

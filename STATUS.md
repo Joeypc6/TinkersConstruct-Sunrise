@@ -1,16 +1,22 @@
 # Tinkers' Construct for Sunrise: status
 
-Updated 2026-11-26 by the Tinkers session.
+Updated 2026-12-03.
 
 ## State
 
 - **Published:** 3.12.3 (Early Access), pinned to Sunrise Dev 2026-11-24 (f8aa80e). The registry says it doesn't fit
   the current Dev build.
-- **Working copy:** re-pinned to Sunrise Dev 2026-11-26 (ba1f24e). It builds. `cargo sunrise-mod check` is clean,
-  clippy shows warnings only, and the 21 lib tests pass. It is packed and committed locally, not pushed or released.
-  The version is bumped to 3.12.4; README, page.toml and the new CHANGELOG.md describe it (the piggyback pack is no
-  longer listed as a gap).
-- **Test candidate:** `Z:\AE2Converter-build\shared-test-mods\tconstruct-3.12.4-ba1f24e.smod` (sha256 46d064ee…),
+- **Working copy (`sdk-814d486`):** Tinkers 3.12.4 targets Sunrise Dev 2026-12-02 (814d486) and the matching SDK.
+  The SDK infers hook versions from the Rust implementations. This manifest declares no explicit hook versions.
+  The release hold is active.
+  The guide coverage test accepts LF and CRLF front matter.
+- **Linux verification:** Cargo all-target checks passed with and without built-in JEI. With JEI enabled,
+  all 95 unit tests passed and one doctest was ignored.
+- **Built-in JEI:** The ten Tinkers recipe categories and modifier transfer handlers register through the built-in
+  plugin event. Its current viewer uses uniform ingredient slots, so fluid wells do not reproduce the old
+  capacity-scaled gauges. The old fork's file-triggered recipe view helper was removed. JEI layout and movement
+  behavior still need in-game verification.
+- **Previous test candidate:** `Z:\AE2Converter-build\shared-test-mods\tconstruct-3.12.4-ba1f24e.smod` (sha256 46d064ee…),
   3.12.4 with the guide changes and the optional damage-tag entries, for the shared ba1f24e game. Its steps are under "Tinkers' Construct" in `shared-test-mods\TESTS.md`.
 
 ## Changes since 3.12.3

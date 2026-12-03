@@ -1,4 +1,4 @@
-//! JEIPlugin's melting and melting-fuel categories (MeltingCategory, MeltingFuelCategory) through the JEI fork's Rust
+//! JEIPlugin's melting and melting-fuel categories (MeltingCategory, MeltingFuelCategory) through Sunrise's built-in JEI
 //! API: one card per melting recipe (the item at 24,18, the fluid at 96,4 32x32 with the melter's ore boost, the
 //! usable fuels at 4,4, the solid fuel examples under them for recipes the heater reaches, the temperature on top)
 //! and one per fuel (a fluid fuel's well, or each fuel example; temperature, speed and how long it lasts).
@@ -6,6 +6,7 @@
 
 use super::recipes::{self, ORE_RATE_GEM, ORE_RATE_METAL, Rate};
 use super::util::*;
+use super::jei_plugin::{CategoryDef, RecipeDef, SlotRole};
 use mod_api::*;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -16,7 +17,6 @@ const BACKGROUND: &str = "tconstruct:gui/jei/melting";
 const GRAY: u32 = 0xFF80_8080;
 const WHITE: u32 = 0xFFFF_FFFF;
 
-static REGISTERED: Mutex<bool> = Mutex::new(false);
 static WORDS: Mutex<Option<HashMap<&'static str, String>>> = Mutex::new(None);
 
 const KEYS: [(&str, &str); 8] = [
@@ -40,26 +40,23 @@ fn word(key: &str) -> String {
         .unwrap_or_else(|| key.to_owned())
 }
 
-/// Registered once, from the client's tick (JEI is installed).
-pub(crate) fn register(host: &mut dyn ClientHost) {
-    let mut done = REGISTERED.lock().unwrap_or_else(|e| e.into_inner());
-    if *done {
-        return;
-    }
-    *done = true;
+fn translate(host: &dyn ClientHost) {
     let mut words: HashMap<&'static str, String> = HashMap::new();
     for (k, english) in KEYS {
-        words.insert(k, lang(&*host, k, english));
+        words.insert(k, lang(host, k, english));
     }
     *WORDS.lock().unwrap_or_else(|e| e.into_inner()) = Some(words);
-    use jei::api::*;
-    register_category(CategoryDef::new(MELTING, "jei.tconstruct.melting.title", "tconstruct:seared_melter").catalyst("tconstruct:smeltery_controller"));
-    let mut fuel = CategoryDef::new(FUEL, "jei.tconstruct.fuel.title", "tconstruct:seared_melter");
+}
+
+pub(super) fn categories() -> Vec<CategoryDef> {
+    let mut categories = Vec::new();
+    categories.push(CategoryDef::new(MELTING, "jei.tconstruct.melting.title", "tconstruct:seared_melter", (132, 40)).catalyst("tconstruct:smeltery_controller"));
+    let mut fuel = CategoryDef::new(FUEL, "jei.tconstruct.fuel.title", "tconstruct:seared_melter", (132, 40));
     for c in ["tconstruct:seared_heater", "tconstruct:smeltery_controller", "tconstruct:scorched_alloyer", "tconstruct:foundry_controller"] {
         fuel = fuel.catalyst(c);
     }
-    register_category(fuel);
-    register_recipes("tconstruct:smeltery_melting", cards);
+    categories.push(fuel);
+    categories
 }
 
 /// Java's Float.toString of `rate / 10`.
@@ -80,8 +77,8 @@ fn fuel_examples(host: &dyn Host) -> Vec<String> {
     host.recipe_ingredient(&json).ok().flatten().map(|mut i| std::mem::take(&mut i.order)).unwrap_or_default()
 }
 
-fn cards(host: &dyn Host) -> Vec<(String, jei::api::RecipeDef)> {
-    use jei::api::{RecipeDef, SlotRole};
+pub(super) fn cards(host: &dyn ClientHost) -> Vec<(String, RecipeDef)> {
+    translate(host);
     ensure_ids(host);
     let all = recipes::recipes(host);
     let (solid_temp, solid_rate) = recipes::solid_fuel(&all).map_or((800, 8), |f| (f.temperature, f.rate));
@@ -102,7 +99,7 @@ fn cards(host: &dyn Host) -> Vec<(String, jei::api::RecipeDef)> {
         let temp = word("jei.tconstruct.temperature").replacen("%s", &m.temperature.to_string(), 1);
         // The temperature centred over the left 113 pixels (6 pixels a character, near enough for digits).
         let tx = ((113.0 - temp.chars().count() as f32 * 6.0) / 2.0).floor().max(0.0);
-        let mut card = RecipeDef::new(&format!("{MELTING}/{}", m.id.replace(':', "/")), [132.0, 40.0])
+        let mut card = RecipeDef::new(&format!("{MELTING}/{}", m.id.replace(':', "/")))
             .background(BACKGROUND, [0.0, 0.0, 132.0, 40.0])
             .frameless()
             .input(24.0, 18.0, &items)
@@ -137,7 +134,7 @@ fn cards(host: &dyn Host) -> Vec<(String, jei::api::RecipeDef)> {
     // MeltingFuelCategory: the fuels by temperature.
     let mut sorted: Vec<&recipes::Fuel> = all.fuels.iter().collect();
     sorted.sort_by_key(|f| f.temperature);
-    let common = |card: jei::api::RecipeDef, title: String, f: &recipes::Fuel| -> jei::api::RecipeDef {
+    let common = |card: RecipeDef, title: String, f: &recipes::Fuel| -> RecipeDef {
         let mut c = card
             .text(21.0, 0.0, &title)
             .text(21.0, 11.0, &word("jei.tconstruct.temperature").replacen("%s", &f.temperature.to_string(), 1))
@@ -156,7 +153,7 @@ fn cards(host: &dyn Host) -> Vec<(String, jei::api::RecipeDef)> {
                 let fluids = f.fluids();
                 let Some(first) = fluids.first() else { continue };
                 let name = words(first.split_once(':').map_or(first.as_str(), |(_, n)| n));
-                let mut card = RecipeDef::new(&format!("{FUEL}/fluid/{i}"), [132.0, 40.0])
+                let mut card = RecipeDef::new(&format!("{FUEL}/fluid/{i}"))
                     .background(BACKGROUND, [0.0, 110.0, 132.0, 40.0])
                     .fluid([4.0, 4.0, 12.0, 32.0], SlotRole::Input, first, f.amount.max(1) as u32, 100);
                 card = common(card, name, f);
@@ -169,7 +166,7 @@ fn cards(host: &dyn Host) -> Vec<(String, jei::api::RecipeDef)> {
             None => {
                 for item in &examples {
                     let burn = item_key(item).and_then(|k| host.item_burn_time(k)).unwrap_or(0);
-                    let mut card = RecipeDef::new(&format!("{FUEL}/solid/{}", item.replace(':', "/")), [132.0, 40.0])
+                    let mut card = RecipeDef::new(&format!("{FUEL}/solid/{}", item.replace(':', "/")))
                         .background(BACKGROUND, [0.0, 110.0, 132.0, 40.0])
                         .input(2.0, 12.0, &[(item.as_str(), 1)]);
                     card = common(card, word("jei.tconstruct.fuel.solid"), f);

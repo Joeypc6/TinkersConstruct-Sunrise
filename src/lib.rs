@@ -169,6 +169,13 @@ pub(crate) const RECIPE_TYPES: &[&str] = &[
 
 #[mod_api::sunrise_mod]
 impl Hooks for Mod {
+    #[cfg(feature = "jei")]
+    #[subscribe]
+    fn register_jei_plugins(&self, host: &mut dyn ClientHost, event: &mut ::jei::RegisterJeiPluginsEvent) {
+        smeltery::util::ensure_ids(host);
+        event.register(std::sync::Arc::new(smeltery::jei_plugin::TinkersPlugin));
+    }
+
     fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
         // Tinkers' and Mantle's global loot modifiers (tools::loot).
         tools::loot::register(r);

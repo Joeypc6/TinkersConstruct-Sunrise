@@ -404,7 +404,7 @@ pub(crate) fn impact(host: &mut dyn ServerHost, projectile: u32, entity: Option<
         return true;
     }
     // AbstractArrow.doKnockback: the arrow's horizontal motion, normalized, x punch x 0.6, and 0.1 up.
-    let v = p.and_then(|p| p.velocity(&*host)).filter(|v| v[0] != 0.0 || v[2] != 0.0).unwrap_or(f.motion);
+    let v = p.and_then(|p| p.delta_movement(&*host)).filter(|v| v[0] != 0.0 || v[2] != 0.0).unwrap_or(f.motion);
     let len = (v[0] * v[0] + v[2] * v[2]).sqrt();
     let k = f64::from(f.punch) * 0.6;
     let mut push = if k > 0.0 && len > 1.0e-4 { [v[0] / len * k, 0.1, v[2] / len * k] } else { [0.0; 3] };
@@ -446,8 +446,7 @@ pub(crate) fn tick(host: &mut dyn ServerHost) {
             continue;
         }
         if push != [0.0; 3] {
-            let v = e.velocity(&*host).unwrap_or([0.0; 3]);
-            let ok = e.set_velocity(host, [v[0] + push[0], v[1] + push[1], v[2] + push[2]]);
+            let ok = e.push(host, push).and_then(|()| e.sync_velocity(host)).is_ok();
             tlog(&format!("punch on {id}: {push:?} ({ok})"));
         }
         if fire > 0 {
@@ -605,7 +604,9 @@ pub(crate) fn sling_client(host: &mut dyn ClientHost, stack: &ItemStack, time_le
         }
         let up = if s.leave_ground && on_ground { 0.05 } else { 0.0 };
         let kick = [(d[0] * force) as f32, (d[1] * force) as f32 + up, (d[2] * force) as f32];
-        host.push_player(kick);
+        if let Some(player) = host.local_player() {
+            let _ = player.entity().push(host, kick.map(f64::from));
+        }
         tlog(&format!("sling leap: charge {c:.2}, force {force:.2}, kick {kick:?}"));
     }
 }
@@ -681,10 +682,10 @@ pub(crate) fn sling_release(host: &mut dyn ServerHost, event: &mut ReleaseUsingE
                 let k = f64::from(force);
                 let (ax, az) = (-l[0] + gaussian() * inacc, -l[2] + gaussian() * inacc);
                 let n = (ax * ax + az * az).sqrt().max(1.0e-4);
-                let v = t.entity.velocity(&*host).unwrap_or([0.0; 3]);
+                let v = t.entity.delta_movement(&*host).unwrap_or([0.0; 3]);
                 // LivingEntity.knockback(force, ax, az): half the motion minus the direction x force, up to 0.4 up.
                 let nv = [v[0] / 2.0 - ax / n * k, (v[1] / 2.0 + k).min(0.4), v[2] / 2.0 - az / n * k];
-                let ok = t.entity.set_velocity(host, nv);
+                let ok = t.entity.set_delta_movement(host, nv).and_then(|()| t.entity.sync_velocity(host)).is_ok();
                 tlog(&format!("bonk: force {k:.2}, velocity {nv:?} ({ok})"));
                 sound(host, living, "tconstruct:bonk", 0.5);
                 used = true;

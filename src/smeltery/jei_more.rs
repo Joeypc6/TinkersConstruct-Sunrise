@@ -1,5 +1,5 @@
 //! JEIPlugin's alloying, entity melting, severing and part building categories (AlloyRecipeCategory,
-//! EntityMeltingRecipeCategory, SeveringCategory, PartBuilderCategory) through the JEI fork's Rust API. The JEI fork
+//! EntityMeltingRecipeCategory, SeveringCategory, PartBuilderCategory) through Sunrise's built-in JEI plugin API. The viewer
 //! draws items and fluids only, so an entity is shown by its spawn egg (Java renders the mob), and a part builder card
 //! shows the pattern, the cost and the part (Java also cycles the materials through the part; the part here is the
 //! plain item). The modifier category (ModifierRecipeCategory: tools cycling through each modifier recipe's inputs)
@@ -7,6 +7,7 @@
 
 use super::recipes::{self, fluid_tag};
 use super::util::*;
+use super::jei_plugin::{CategoryDef, RecipeDef, SlotRole};
 use mod_api::*;
 use std::sync::Mutex;
 
@@ -17,7 +18,6 @@ const PART_BUILDER: &str = "tconstruct:part_builder";
 const MODIFIERS: &str = "tconstruct:modifiers";
 const GRAY: u32 = 0xFF80_8080;
 
-static REGISTERED: Mutex<bool> = Mutex::new(false);
 static WORDS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 
 const KEYS: [(&str, &str); 11] = [
@@ -39,39 +39,34 @@ fn word(key: &str) -> String {
     w.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone()).or_else(|| KEYS.iter().find(|(k, _)| *k == key).map(|(_, e)| (*e).to_owned())).unwrap_or_else(|| key.to_owned())
 }
 
-pub(crate) fn register(host: &mut dyn ClientHost) {
-    let mut done = REGISTERED.lock().unwrap_or_else(|e| e.into_inner());
-    if *done {
-        return;
-    }
-    *done = true;
-    let mut words: Vec<(String, String)> = KEYS.iter().map(|(k, e)| ((*k).to_owned(), lang(&*host, k, e))).collect();
+fn translate(host: &dyn ClientHost) {
+    let mut words: Vec<(String, String)> = KEYS.iter().map(|(k, e)| ((*k).to_owned(), lang(host, k, e))).collect();
     // The modifiers' names and the slot types' (the recipe function gets no translations).
     for m in crate::tools::modrecipe::jei_modifiers(&*host) {
         let key = format!("modifier.{}", m.result.replace(':', "."));
         let english = words_of(m.result.rsplit(':').next().unwrap_or(""));
-        words.push((key.clone(), lang(&*host, &key, &english)));
+        words.push((key.clone(), lang(host, &key, &english)));
         if let Some((slot, _)) = &m.slots {
             let k = format!("stat.tconstruct.slot.prefix.{slot}");
-            words.push((k.clone(), lang(&*host, &k, &format!("{}:", words_of(slot)))));
+            words.push((k.clone(), lang(host, &k, &format!("{}:", words_of(slot)))));
             let k = format!("stat.tconstruct.slot.{slot}");
-            words.push((k.clone(), lang(&*host, &k, &words_of(slot))));
+            words.push((k.clone(), lang(host, &k, &words_of(slot))));
         }
         if let Some(k) = &m.requirement {
-            words.push((k.clone(), lang(&*host, k, "The tool does not meet this modifier's requirements")));
+            words.push((k.clone(), lang(host, k, "The tool does not meet this modifier's requirements")));
         }
     }
     *WORDS.lock().unwrap_or_else(|e| e.into_inner()) = words;
-    use jei::api::*;
-    register_category(CategoryDef::new(ALLOY, "jei.tconstruct.alloy.title", "tconstruct:smeltery_controller").catalyst("tconstruct:foundry_controller").catalyst("tconstruct:scorched_alloyer").catalyst("tconstruct:seared_alloyer"));
-    register_category(CategoryDef::new(ENTITY_MELTING, "jei.tconstruct.entity_melting.title", "tconstruct:smeltery_controller").catalyst("tconstruct:foundry_controller"));
-    register_category(CategoryDef::new(SEVERING, "jei.tconstruct.severing.title", "tconstruct:cleaver"));
-    register_category(CategoryDef::new(MODIFIERS, "jei.tconstruct.modifiers.title", "tconstruct:tinker_station").catalyst("tconstruct:tinkers_anvil").catalyst("tconstruct:scorched_anvil"));
-    register_category(CategoryDef::new(PART_BUILDER, "jei.tconstruct.part_builder.title", "tconstruct:part_builder"));
-    // TinkerStationTransferInfo(MODIFIERS): "+" on a modifier card while a tinker station or an anvil is open.
-    register_transfer(crate::tools::station::TINKER_STATION, MODIFIERS);
-    register_transfer(crate::tools::station::TINKERS_ANVIL, MODIFIERS);
-    register_recipes("tconstruct:more_categories", cards);
+}
+
+pub(super) fn categories() -> Vec<CategoryDef> {
+    let mut categories = Vec::new();
+    categories.push(CategoryDef::new(ALLOY, "jei.tconstruct.alloy.title", "tconstruct:smeltery_controller", (172, 62)).catalyst("tconstruct:foundry_controller").catalyst("tconstruct:scorched_alloyer").catalyst("tconstruct:seared_alloyer"));
+    categories.push(CategoryDef::new(ENTITY_MELTING, "jei.tconstruct.entity_melting.title", "tconstruct:smeltery_controller", (150, 62)).catalyst("tconstruct:foundry_controller"));
+    categories.push(CategoryDef::new(SEVERING, "jei.tconstruct.severing.title", "tconstruct:cleaver", (100, 38)));
+    categories.push(CategoryDef::new(MODIFIERS, "jei.tconstruct.modifiers.title", "tconstruct:tinker_station", (128, 77)).catalyst("tconstruct:tinkers_anvil").catalyst("tconstruct:scorched_anvil"));
+    categories.push(CategoryDef::new(PART_BUILDER, "jei.tconstruct.part_builder.title", "tconstruct:part_builder", (121, 46)));
+    categories
 }
 
 /// A fluid ingredient's first fluid (a tag's first member).
@@ -95,8 +90,8 @@ fn tag_types(host: &dyn Host, tag: &str) -> Vec<String> {
     out
 }
 
-fn cards(host: &dyn Host) -> Vec<(String, jei::api::RecipeDef)> {
-    use jei::api::{RecipeDef, SlotRole};
+pub(super) fn cards(host: &dyn ClientHost) -> Vec<(String, RecipeDef)> {
+    translate(host);
     ensure_ids(host);
     let mut out = Vec::new();
     let heat = super::structure::heat_recipes(host);
@@ -104,7 +99,7 @@ fn cards(host: &dyn Host) -> Vec<(String, jei::api::RecipeDef)> {
     // the arrow (alloy.png 172,0) at 90,21, the output's well at 137,11 (16x32), the capacity the largest amount, the
     // temperature centred in 33..172 at y 5.
     for (i, a) in heat.alloys.iter().enumerate() {
-        let mut card = RecipeDef::new(&format!("{ALLOY}/{i}"), [172.0, 62.0]).background("tconstruct:gui/jei/alloy", [0.0, 0.0, 172.0, 62.0]);
+        let mut card = RecipeDef::new(&format!("{ALLOY}/{i}")).background("tconstruct:gui/jei/alloy", [0.0, 0.0, 172.0, 62.0]);
         let ins: Vec<(String, u32)> = a.inputs.iter().filter_map(|(ingredient, _)| {
             let (tag, name, amount) = ingredient.first()?;
             Some((first_fluid(*tag, name)?, (*amount).max(1) as u32))
@@ -143,7 +138,7 @@ fn cards(host: &dyn Host) -> Vec<(String, jei::api::RecipeDef)> {
         }
         eggs.sort();
         let items: Vec<(&str, u32)> = eggs.iter().map(|e| (e.as_str(), 1)).collect();
-        let mut card = RecipeDef::new(&format!("{ENTITY_MELTING}/{i}"), [150.0, 62.0])
+        let mut card = RecipeDef::new(&format!("{ENTITY_MELTING}/{i}"))
             .input(27.0, 22.0, &items)
             .fluid([115.0, 11.0, 16.0, 32.0], SlotRole::Output, &fluid, amount.max(1) as u32, 1000)
             .arrow(71.0, 21.0);
@@ -177,7 +172,7 @@ fn cards(host: &dyn Host) -> Vec<(String, jei::api::RecipeDef)> {
         }
         let count = res["count"].as_u64().unwrap_or(1) as u32;
         let items: Vec<(&str, u32)> = eggs.iter().map(|e| (e.as_str(), 1)).collect();
-        let mut card = RecipeDef::new(&format!("{SEVERING}/{}", r.id.to_string().replace(':', "/")), [100.0, 38.0])
+        let mut card = RecipeDef::new(&format!("{SEVERING}/{}", r.id.to_string().replace(':', "/")))
             .input(3.0, 11.0, &items)
             .other(33.0, 11.0, &[("tconstruct:cleaver", 1)])
             .output(77.0, 11.0, &[(result.as_str(), count)]);
@@ -200,7 +195,7 @@ fn cards(host: &dyn Host) -> Vec<(String, jei::api::RecipeDef)> {
         let mut patterns: Vec<&String> = p.pattern_items.iter().collect();
         patterns.sort();
         let pat: Vec<(&str, u32)> = if patterns.is_empty() { vec![("tconstruct:pattern", 1)] } else { patterns.iter().map(|s| (s.as_str(), 1)).collect() };
-        let mut card = RecipeDef::new(&format!("{PART_BUILDER}/{i}"), [121.0, 46.0])
+        let mut card = RecipeDef::new(&format!("{PART_BUILDER}/{i}"))
             .input(25.0, 16.0, &pat)
             .output(96.0, 15.0, &[(item.as_str(), count)])
             .arrow(57.0, 15.0);
@@ -224,7 +219,7 @@ fn cards(host: &dyn Host) -> Vec<(String, jei::api::RecipeDef)> {
             continue;
         }
         // The recipe's own id: "+" sends it back to the server (`tools::transfer`).
-        let mut card = RecipeDef::new(&crate::tools::transfer::card_id(&m.id), [128.0, 77.0]);
+        let mut card = RecipeDef::new(&crate::tools::transfer::card_id(&m.id));
         for (k, spot) in SPOTS.iter().enumerate() {
             let items: Vec<(&str, u32)> = m.inputs.get(k).map(|input| input.iter().filter(|(x, _)| item_key(x).is_some()).map(|(x, n)| (x.as_str(), *n)).collect()).unwrap_or_default();
             card = card.input(spot[0], spot[1], &items);
@@ -289,21 +284,4 @@ fn cards(host: &dyn Host) -> Vec<(String, jei::api::RecipeDef)> {
 
 fn roman(n: i32) -> &'static str {
     ["", "", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"].get(n.max(0) as usize).copied().unwrap_or("")
-}
-
-/// Tests only (debug on): `config/tconstruct-jei-show.txt` ("<item> [uses]") opens JEI's recipes (or uses) of that item
-/// once, then the file goes (tests/jei_layouts.sh screenshots the cards).
-pub(crate) fn debug_show() {
-    if !debug_on() {
-        return;
-    }
-    let path = std::path::Path::new("config/tconstruct-jei-show.txt");
-    let Ok(text) = std::fs::read_to_string(path) else { return };
-    let _ = std::fs::remove_file(path);
-    let mut words = text.split_whitespace();
-    if let Some(item) = words.next() {
-        let uses = words.next() == Some("uses");
-        jei::api::show(item, uses);
-        tlog(&format!("jei show {item} uses={uses}"));
-    }
 }

@@ -1,5 +1,5 @@
 //! JEIPlugin's casting table, casting basin and molding categories (CastingTableCategory, CastingBasinCategory,
-//! AbstractCastingCategory, MoldingRecipeCategory) through the JEI fork's Rust API. A casting card (117x54 on
+//! AbstractCastingCategory, MoldingRecipeCategory) through Sunrise's built-in JEI API. A casting card (117x54 on
 //! `gui/jei/casting`): the fluid's well at 3,3 (32x32 of 810 mB), the faucet's stream at 43,8, the cast at 38,19 (an
 //! input when consumed, else kept), the result at 93,18; the cooling time and "cast kept / consumed" as tooltips. A
 //! molding card (70x57): the material at 3,24, the pattern at 3,1 (kept: shown again at 51,8), the result at 51,24.
@@ -9,6 +9,7 @@
 use super::casting_recipes::{self as recipes, CastKind, fluid_amount};
 use super::recipes::fluid_tag;
 use super::util::*;
+use super::jei_plugin::{CategoryDef, RecipeDef, SlotRole};
 use mod_api::*;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -18,7 +19,6 @@ const BASIN: &str = "tconstruct:casting_basin";
 const MOLDING: &str = "tconstruct:molding";
 const BACKGROUND: &str = "tconstruct:gui/jei/casting";
 
-static REGISTERED: Mutex<bool> = Mutex::new(false);
 static WORDS: Mutex<Option<HashMap<&'static str, String>>> = Mutex::new(None);
 
 const GRAY: u32 = 0xFF80_8080;
@@ -41,24 +41,21 @@ fn word(key: &str) -> String {
         .unwrap_or_else(|| key.to_owned())
 }
 
-/// Registered once, from the client's tick (JEI is installed).
-pub(crate) fn register(host: &mut dyn ClientHost) {
-    let mut done = REGISTERED.lock().unwrap_or_else(|e| e.into_inner());
-    if *done {
-        return;
-    }
-    *done = true;
+fn translate(host: &dyn ClientHost) {
     let mut words: HashMap<&'static str, String> = HashMap::new();
     for (k, english) in KEYS {
-        words.insert(k, lang(&*host, k, english));
+        words.insert(k, lang(host, k, english));
     }
     *WORDS.lock().unwrap_or_else(|e| e.into_inner()) = Some(words);
-    use jei::api::*;
-    register_category(CategoryDef::new(TABLE, "jei.tconstruct.casting.table", "tconstruct:seared_table").catalyst("tconstruct:scorched_table"));
-    register_category(CategoryDef::new(BASIN, "jei.tconstruct.casting.basin", "tconstruct:seared_basin").catalyst("tconstruct:scorched_basin"));
+}
+
+pub(super) fn categories() -> Vec<CategoryDef> {
+    let mut categories = Vec::new();
+    categories.push(CategoryDef::new(TABLE, "jei.tconstruct.casting.table", "tconstruct:seared_table", (117, 54)).catalyst("tconstruct:scorched_table"));
+    categories.push(CategoryDef::new(BASIN, "jei.tconstruct.casting.basin", "tconstruct:seared_basin", (117, 54)).catalyst("tconstruct:scorched_basin"));
     // addCastingCatalyst: the tables (and the basins, when the basin has molding recipes) are molding's stations.
-    register_category(CategoryDef::new(MOLDING, "jei.tconstruct.molding.title", "tconstruct:blank_sand_cast").catalyst("tconstruct:seared_table").catalyst("tconstruct:scorched_table"));
-    register_recipes("tconstruct:casting", cards);
+    categories.push(CategoryDef::new(MOLDING, "jei.tconstruct.molding.title", "tconstruct:blank_sand_cast", (70, 57)).catalyst("tconstruct:seared_table").catalyst("tconstruct:scorched_table"));
+    categories
 }
 
 /// The fluids a recipe takes (a tag read out) with the amount, the first first.
@@ -77,8 +74,7 @@ fn fluids_of(c: &recipes::Casting) -> Vec<(String, i32)> {
     out
 }
 
-fn casting_card(c: &recipes::Casting, category: &str) -> Option<jei::api::RecipeDef> {
-    use jei::api::{RecipeDef, SlotRole};
+fn casting_card(c: &recipes::Casting, category: &str) -> Option<RecipeDef> {
     let fluids = fluids_of(c);
     let results: Vec<(String, u32)> = match &c.kind {
         CastKind::Item(id, n) => vec![(id.clone(), *n)],
@@ -103,7 +99,7 @@ fn casting_card(c: &recipes::Casting, category: &str) -> Option<jei::api::Recipe
     // faucet's stream, the table or basin (117,0 / 117,16) at 38,35, the arrow (117,32) filling over the cooling
     // time, the cast hint (141,32 consumed / 141,43 kept) and the cooling time centred on 72 at the top, in grey.
     let basin = category == BASIN;
-    let mut card = RecipeDef::new(&format!("{category}/{}", c.id.replace(':', "/")), [117.0, 54.0])
+    let mut card = RecipeDef::new(&format!("{category}/{}", c.id.replace(':', "/")))
         .background(BACKGROUND, [0.0, 0.0, 117.0, 54.0])
         .frameless()
         .output(93.0, 18.0, &result_items)
@@ -126,8 +122,8 @@ fn casting_card(c: &recipes::Casting, category: &str) -> Option<jei::api::Recipe
     Some(card)
 }
 
-fn cards(host: &dyn Host) -> Vec<(String, jei::api::RecipeDef)> {
-    use jei::api::RecipeDef;
+pub(super) fn cards(host: &dyn ClientHost) -> Vec<(String, RecipeDef)> {
+    translate(host);
     ensure_ids(host);
     let all = recipes::recipes(host);
     let mut out = Vec::new();
@@ -150,7 +146,7 @@ fn cards(host: &dyn Host) -> Vec<(String, jei::api::RecipeDef)> {
         // a pattern is used (70,55 / 76,55) at 8,17, the table or basin under the material, and under the result
         // when there is a pattern.
         let block = [117.0, if basin { 16.0 } else { 0.0 }, 16.0, 16.0];
-        let mut card = RecipeDef::new(&format!("{MOLDING}/{}", m.id.replace(':', "/")), [70.0, 57.0])
+        let mut card = RecipeDef::new(&format!("{MOLDING}/{}", m.id.replace(':', "/")))
             .background(BACKGROUND, [0.0, 55.0, 70.0, 57.0])
             .frameless()
             .sprite(BACKGROUND, [if m.pattern.is_some() { 70.0 } else { 76.0 }, 55.0, 6.0, 6.0], 8.0, 17.0)

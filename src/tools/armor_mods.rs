@@ -780,8 +780,7 @@ fn magnet_pull(host: &mut dyn ServerHost, wearer: EntityRef, amplifier: i32) {
         }
         let Some(at) = e.position(&*host) else { continue };
         if let Some(v) = magnet_velocity(p, at, amplifier) {
-            let now = e.velocity(&*host).unwrap_or([0.0; 3]);
-            let _ = e.set_velocity(host, [now[0] + v[0], now[1] + v[1], now[2] + v[2]]);
+            let _ = e.push(host, v);
             moved += 1;
             if moved > 100 {
                 break;

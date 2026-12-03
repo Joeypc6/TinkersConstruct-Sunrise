@@ -39,6 +39,8 @@ pub(crate) mod casting_jei;
 pub(crate) mod jei;
 #[cfg(feature = "jei")]
 pub(crate) mod jei_more;
+#[cfg(feature = "jei")]
+pub(crate) mod jei_plugin;
 
 use mod_api::*;
 use util::*;
@@ -258,13 +260,6 @@ pub(crate) fn client_tick(host: &mut dyn ClientHost) {
     melter::ensure_fuels(&*host);
     render::particles(host);
     casting_render::particles(host);
-    #[cfg(feature = "jei")]
-    mod_api::if_installed!(host, jei, {
-        jei::register(host);
-        casting_jei::register(host);
-        jei_more::register(host);
-        jei_more::debug_show();
-    });
 }
 
 pub(crate) fn level_tick(host: &mut dyn ServerHost) {

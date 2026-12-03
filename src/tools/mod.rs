@@ -97,7 +97,7 @@ pub(crate) fn register(r: &mut dyn Registrar) {
 
 pub(crate) fn component_types(event: &mut ComponentTypesEvent<'_>) {
     for c in [tool::C_MATERIALS, tool::C_STATS, tool::C_MODIFIERS, modifier::C_UPGRADES, modifier::C_PERSISTENT, modifier::C_VOLATILE, modifier::C_MULTIPLIERS] {
-        event.register(c.to_owned());
+        event.register(c.to_owned().into());
     }
 }
 
@@ -464,7 +464,7 @@ mod item_id_tests {
                 guide_items(&path, out);
                 continue;
             }
-            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            let text = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
             if name.ends_with(".md")
                 && let Some(rest) = text.strip_prefix("---\n")
                 && let Some(end) = rest.find("\n---")
