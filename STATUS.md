@@ -9,9 +9,12 @@ Updated 2026-12-03.
 - **Working copy (`sdk-814d486`):** Tinkers 3.12.4 targets Sunrise Dev 2026-12-02 (814d486) and the matching SDK.
   The SDK infers hook versions from the Rust implementations. This manifest declares no explicit hook versions.
   The release hold is active.
+  The casting preview fades in through the SDK item alpha API. Bucketing uses source-only clipping and resolves the
+  liquid block through the fluid registry. Fluid effects use the same registry lookup.
   The guide coverage test accepts LF and CRLF front matter.
 - **Linux verification:** Cargo all-target checks passed with and without built-in JEI. With JEI enabled,
-  all 95 unit tests passed and one doctest was ignored.
+  all 95 unit tests passed before the registry lookup cleanup. The final pass covered all targets and the eight
+  targeted fluid-effect and casting-render tests.
 - **Built-in JEI:** The ten Tinkers recipe categories and modifier transfer handlers register through the built-in
   plugin event. Its current viewer uses uniform ingredient slots, so fluid wells do not reproduce the old
   capacity-scaled gauges. The old fork's file-triggered recipe view helper was removed. JEI layout and movement
@@ -70,9 +73,6 @@ Updated 2026-12-03.
 
 ## Not done / next
 
-- On the next base past rollup 269: the casting table and basin's cooling result fades in with
-  `BlockEntityDrawContext::item_tinted` (sunrise#7112, our #5175); today it shows from half way (README, gaps).
-
 - In game on 54595dff31 (2026-11-29, profile tcon264, offscreen, muted):
   - Pour chain (seared tank, faucet, 3 channels, 3 basins): every basin cast an iron block.
   - Freezing: one hit left a cow at 454 frozen ticks (140 + 320, minus thaw).
@@ -97,10 +97,10 @@ Updated 2026-12-03.
   Open from those: none.
 
 - In-game checks owed (2026-11-27, ported untested): the held-tool slurp writes the finished stack inside `on_use_tick`; check Sunrise doesn't write the old stack back. Spitting waits on sunrise#6131; `interact`, `potion`, `potion_cloud` and the calcified effect aren't ported.
-- Done 2026-11-28 on the main base (tools/apply_6118.py, `fluids::world_block`): sunrise#6118. Was: on a base with rollup 241 (fdf9d341c1): sunrise#6118 merged, so set `{"world": {"block": "tconstruct:<name>_fluid"}}` on the 74 molten fluids, and give the 5 tank-only ones (sky_slime, ender_slime, seared_stone, scorched_stone, meat_soup) world blocks the same way. sunrise#6137 merged (#6129): drop the workarounds made only for vanilla biome/structure tag binding (optional `#minecraft:*` refs in the island biome tags). #6120 merged as sunrise#6152 (main 7ef0e790de): on a base at or after that, the `tconstruct:*` damage-tag entries may go back to required (optional also binds); keep them optional on ba1f24e.
+- World fluids (#6118) ship 70 named liquid blocks, including sky and ender slime, seared and scorched stone, and meat soup. The generator emits these names and preserves fluid entries in island template palettes.
+- sunrise#6137 merged (#6129): drop the workarounds made only for vanilla biome/structure tag binding (optional `#minecraft:*` refs in the island biome tags). #6120 merged as sunrise#6152 (main 7ef0e790de): on a base at or after that, the `tconstruct:*` damage-tag entries may go back to required (optional also binds); keep them optional on ba1f24e.
 - Done 2026-11-26: audit #4 alloyer (src/smeltery/alloyer.rs; the screen draws only Tinkers' own tanks as inputs, since capabilities are server-only), and screen blocks claim the click on the client (no placement flicker). Next: audit #5 armor abilities, then the Ender IO API.
 - Done 2026-11-28 (pending the main-base check): `src/api.rs`. Was: Ender IO integration API (promised to the Ender IO session 2026-11-26, after the alloyer): `tconstruct::api` with `register_fluid_temperature(fluid, temp)` (FluidType scale; feed `melting_gen::fluid_temperature`), `register_material(id, definition, stats, traits, colour)` (1.20 JSON files), `register_modifier(id, definition, Option<Box<dyn ModifierHooks>>)` with `after_melee_hit` and `process_harvest_drops`, and `is_tinker_tool`, `is_broken`, `modifier_level`. Message Ender IO when committed.
-- On the next re-pin past main fff6f8d10f: `LevelRef::clip` takes a final `CollisionContext` (pass `CollisionContext::Empty`) and returns `Result<ClipOutcome, ClipError>`; the one call is `src/tools/tank.rs:438` (bucketing). Treat `Hit` as today, `Miss`/`Unloaded` as no hit. `EntityRef::pick` is unchanged.
 
 **Port first, test later** (the user, 2026-11-26): keep porting toward a complete 1:1 port before asking for more
 shared-game time. The .smod in `shared-test-mods` is only a load check.
@@ -138,8 +138,7 @@ Also: the books open nothing (they're plain items; open the guide on use).
 
 Paused, not to restart unasked: effects (Experienced / Ricochet) and the "fancy" rendering.
 
-Open API gaps (`Z:\AE2 Converter\MISSING-APIS.md`): #5174 slime templates, #5175 block-entity item tint,
+Open API gaps (`Z:\AE2 Converter\MISSING-APIS.md`): #5174 slime templates,
 #1189 / #1190 / #5433 mod fluid behaviour and fog, retextured casting table and basin (#5951, #961 / #1350), #6120
 damage tags (worked around), #6129 biome tag binding (worked around). Projectile entity templates (arrows,
-thrown tools, fishing hook): #6131. World fluid block ids: PR #6118 (#6039); once it is in a Dev build, set
-`world.block` = `<name>_fluid` for the 74 fluids and give the 5 tank-only ones blocks.
+thrown tools, fishing hook): #6131.

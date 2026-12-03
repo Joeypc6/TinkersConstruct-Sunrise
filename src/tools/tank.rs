@@ -366,11 +366,6 @@ pub(crate) fn spill(host: &mut dyn ServerHost, attacker: LivingRef, stack: &Item
 
 // ---- Bucketing (BucketModule)
 
-/// The world fluid's block (the fork names it after the fluid; vanilla's water and lava).
-fn fluid_block(fluid: &str) -> String {
-    crate::fluids::world_block(fluid)
-}
-
 /// BucketModule.onToolUse (not sneaking): the first fluid source on the look within reach goes into the tank (a
 /// whole 1000 mB, the same fluid or an empty tank with room).
 pub(crate) fn bucket_pickup(host: &mut dyn ServerHost, living: LivingRef, hand: Hand, stack: &ItemStack) -> Option<ItemStack> {
@@ -392,13 +387,10 @@ pub(crate) fn bucket_pickup(host: &mut dyn ServerHost, living: LivingRef, hand: 
     let reach = 5.0;
     let end = [eye[0] + look[0] * reach, eye[1] + look[1] * reach, eye[2] + look[2] * reach];
     // Item.getPlayerPOVHitResult(level, player, ClipContext.Fluid.SOURCE_ONLY): the first block outline or fluid
-    // source on the look (sunrise#4630).
+    // source on the look.
     let ClipOutcome::Hit(hit) = level.clip(&*host, eye, end, ClipBlock::Outline, ClipFluid::SourceOnly, CollisionContext::Entity(e)).ok()? else {
         return None;
     };
-    if hit.miss {
-        return None;
-    }
     let p = hit.block;
     tlog(&format!("bucketing ray from {eye:?} along {look:?}: hit {p:?}"));
     let fs = level.fluid_state(&*host, p).filter(|f| f.source)?;
@@ -406,8 +398,8 @@ pub(crate) fn bucket_pickup(host: &mut dyn ServerHost, living: LivingRef, hand: 
     if cur.as_deref().is_some_and(|c| c != id) {
         return None;
     }
-    let block = level.block_state(&*host, p)?.block().id(&*host).unwrap_or_default().to_owned();
-    if block != fluid_block(&id) {
+    let liquid_block = host.fluid_states().legacy_block(fs)?.block();
+    if level.block_state(&*host, p)?.block() != liquid_block {
         return None;
     }
     let air = host.block_state_id("minecraft:air")?;
@@ -437,7 +429,7 @@ pub(crate) fn bucket_place(host: &mut dyn ServerHost, living: LivingRef, stack: 
     if !replaceable {
         return None;
     }
-    let state = host.block_state_id(&fluid_block(&f))?;
+    let state = crate::fluids::world_block(&*host, &f, 8)?;
     if !matches!(level.set_block(host, target, state, BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS), Ok(true)) {
         return None;
     }

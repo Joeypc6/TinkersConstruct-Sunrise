@@ -215,6 +215,10 @@ fn stacks(host: &dyn ClientHost, nbt: &Compound, key: &str) -> Vec<Option<ItemSt
 
 /// RenderingHelper.renderItem: at `center` (pixels), `size` pixels big, turned about x then y, in `display`.
 pub(crate) fn item_at(draw: &mut dyn BlockEntityDrawContext, stack: &ItemStack, center: [f32; 3], size: f32, rot: [f32; 2], display: ItemDisplayContext, seed: i32) {
+    item_at_tinted(draw, stack, center, size, rot, display, seed, u32::MAX);
+}
+
+fn item_at_tinted(draw: &mut dyn BlockEntityDrawContext, stack: &ItemStack, center: [f32; 3], size: f32, rot: [f32; 2], display: ItemDisplayContext, seed: i32, argb: u32) {
     draw.push();
     draw.translate(center.map(|v| v / 16.0));
     draw.scale([size / 16.0; 3]);
@@ -224,7 +228,11 @@ pub(crate) fn item_at(draw: &mut dyn BlockEntityDrawContext, stack: &ItemStack, 
     if rot[1] != 0.0 {
         draw.rotate_about([0.0, 1.0, 0.0], rot[1], [0.0, 0.0, 0.0]);
     }
-    draw.item(stack, display, None, seed);
+    if argb == u32::MAX {
+        draw.item(stack, display, None, seed);
+    } else {
+        draw.item_tinted(stack, display, None, seed, argb);
+    }
     draw.pop();
 }
 
@@ -275,12 +283,12 @@ fn table(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>, nbt: &Co
     }
     match items.get(1) {
         Some(Some(s)) => item_at(draw, s, center, sizes[1], rot, display, 1),
-        // The cooling result (getRecipeOutput): items draw opaque here, so it shows from half way (README, gaps).
-        _ if item_opacity > 127 => {
+        _ if item_opacity > 0 => {
             if let Some(Tag::Compound(c)) = nbt.get(&js("hz_preview"))
                 && let Some(p) = ItemStack::from_nbt(host, c)
             {
-                item_at(draw, &p, center, sizes[1], rot, display, 1);
+                let tint = ((item_opacity as u32) << 24) | 0xFF_FFFF;
+                item_at_tinted(draw, &p, center, sizes[1], rot, display, 1, tint);
             }
         }
         _ => {}

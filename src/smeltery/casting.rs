@@ -140,21 +140,20 @@ impl Runtime {
 }
 
 /// A casting block entity with nothing to do this tick, read from its saved fields alone: an OFF faucet (a POWERED one
-/// between its 4-tick looks); an empty
+/// between its retry ticks); an empty
 /// channel with no flow left; a table or basin with an empty tank whose items are what its clients last got.
 fn idle(nbt: &Compound, item: &dyn Fn(usize) -> Option<(&'static str, u32)>, slots: usize, pos: Pos) -> bool {
     if nbt.get(&js("state")).is_some() {
-        // A faucet waiting on redstone (POWERED) looks for something to pour every 4th tick, not every tick.
+        // A long-stalled powered faucet retries on its staggered tick.
         let state = gi(nbt, "state", OFF);
         return state == OFF || (state == POWERED && gi(nbt, "hz_stall", 0) >= STALLED && !stall_turn(pos));
     }
     if nbt.get(&js("is_flowing")).is_some() {
-        let c = read_channel(nbt);
-        let still = c.flow.iter().all(|v| *v == 0) && gi(nbt, "hz_init", 0) != 0;
-        return still && (c.fluid.is_none() || (gi(nbt, "hz_stall", 0) >= STALLED && !stall_turn(pos)));
+        let still = channel_flow(nbt).iter().all(|v| *v == 0) && gi(nbt, "hz_init", 0) != 0;
+        return still && (read_fluid(gc(nbt, "tank")).is_none() || (gi(nbt, "hz_stall", 0) >= STALLED && !stall_turn(pos)));
     }
     if nbt.get(&js("redstone")).is_some() && nbt.get(&js("hz_items")).is_some() {
-        if cast_tank(nbt).amount > 0 {
+        if read_fluid(gc(nbt, "tank").and_then(|tank| gc(tank, "fluid"))).is_some() {
             return false;
         }
         let Some(Tag::List(seen)) = nbt.get(&js("hz_items")) else { return false };
@@ -264,9 +263,12 @@ fn fluid_nbt(fluid: Option<&str>, amount: i32) -> Compound {
 
 fn read_fluid(c: Option<&Compound>) -> Option<(String, i32)> {
     let c = c?;
-    let f = gs(c, "FluidName").filter(|f| !f.is_empty() && f != "minecraft:empty")?;
     let n = gi(c, "Amount", 0);
-    (n > 0).then_some((f, n))
+    if n <= 0 {
+        return None;
+    }
+    let f = gs(c, "FluidName").filter(|f| !f.is_empty() && f != "minecraft:empty")?;
+    Some((f, n))
 }
 
 fn play(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, sound: &str, volume: f32, pitch: f32) {
@@ -1012,8 +1014,17 @@ pub(crate) struct Channel {
 pub(crate) fn read_channel(nbt: &Compound) -> Channel {
     let t = gc(nbt, "tank");
     let (fluid, amount) = read_fluid(t).map_or((None, 0), |(f, n)| (Some(f), n));
-    let flow = gia(nbt, "is_flowing");
-    Channel { fluid, amount, locked: t.map_or(0, |t| gi(t, "locked", 0)).max(0), flow: std::array::from_fn(|i| flow.get(i).copied().unwrap_or(0).clamp(0, 2)) }
+    Channel { fluid, amount, locked: t.map_or(0, |t| gi(t, "locked", 0)).max(0), flow: channel_flow(nbt) }
+}
+
+fn channel_flow(nbt: &Compound) -> [i32; 5] {
+    let mut flow = [0; 5];
+    if let Some(Tag::IntArray(saved)) = nbt.get(&js("is_flowing")) {
+        for (side, value) in flow.iter_mut().zip(saved.iter()) {
+            *side = (*value).clamp(0, 2);
+        }
+    }
+    flow
 }
 
 fn channel_tags(c: &Channel) -> (Tag, Tag) {

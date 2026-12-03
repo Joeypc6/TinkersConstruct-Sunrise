@@ -459,27 +459,6 @@ def world_stage4(files):
         f.write('pub(crate) const COLORMAPS_B64: &str = "' + base64.b64encode(blob).decode() + '";\n')
 
 
-    # The island templates' fluids by Java's block names (`<fluid>_fluid`): the fork names a world fluid's block after
-    # the fluid, and an unknown palette entry refuses the whole template. Sky and ender slime are tank-only here (their
-    # names are the slime blocks'), so their pools become water (README, gaps).
-    fluid_blocks = {"tconstruct:earth_slime_fluid": "tconstruct:earth_slime", "tconstruct:magma_fluid": "tconstruct:magma",
-                    "tconstruct:sky_slime_fluid": "minecraft:water", "tconstruct:ender_slime_fluid": "minecraft:water"}
-    import gzip
-    pre_t = f"data/{ID}/structure/islands/"
-    renamed = 0
-    for name in [n for n in files if n.startswith(pre_t) and n.endswith(".nbt")]:
-        root = nbt_read(gzip.decompress(files[name]))
-        top = root[1][1]
-        palettes = [top["palette"][1][1]] if "palette" in top else [p for p in top["palettes"][1][1]]
-        for palette in palettes:
-            for entry in (palette[1] if isinstance(palette, tuple) else palette):
-                old = entry["Name"][1]
-                if old in fluid_blocks:
-                    entry["Name"] = (8, fluid_blocks[old])
-                    renamed += 1
-        files[name] = gzip.compress(nbt_write(root), mtime=0)
-    print("island template fluids renamed:", renamed)
-
     pre = f"data/{ID}/worldgen/structure/"
     for name in [n for n in files if n.startswith(pre)]:
         doc = json.loads(files[name])
@@ -574,14 +553,6 @@ def main(jar):
 
     # The fluids: world fluids for those Java gives a block (`*_fluid`), tank-only for the rest.
     world = {b[:-len("_fluid")] for b in report["skipped"]["fluid_blocks"]}
-    # The fork names a world fluid's block after the fluid (Java: `<fluid>_fluid`), so a fluid whose name a block or
-    # item already has (the sky and ender slime blocks, seared and scorched stone, the meat soup bowl) stays tank-only,
-    # with its bucket an item of its own (README, gaps).
-    taken = set()
-    for kind in ("block", "item"):
-        prefix = f"data/{ID}/horizon/{kind}/"
-        taken |= {n[len(prefix):-5] for n in files if n.startswith(prefix)}
-    world -= taken
     physics = fluid_physics()
     for fluid, look in fluids["textures"].items():
         path = fluid.split(":", 1)[1]
@@ -589,7 +560,7 @@ def main(jar):
         if look.get("color", 0xFFFFFFFF) != 0xFFFFFFFF:
             decl["tint"] = look["color"]
         if path in world:
-            decl["world"] = {"tick_delay": physics.get(path, 5), "bucket": True}
+            decl["world"] = {"tick_delay": physics.get(path, 5), "bucket": True, "block": f"{ID}:{path}_fluid"}
             files.pop(f"data/{ID}/horizon/item/{path}_bucket.json", None)
         files[f"data/{ID}/horizon/fluid/{path}.json"] = json.dumps(decl, indent=1).encode()
 

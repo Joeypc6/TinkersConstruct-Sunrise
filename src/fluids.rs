@@ -25,13 +25,21 @@ pub(crate) struct FluidTable {
     pub hot: Vec<String>,
 }
 
-/// A fluid's liquid block (LiquidBlock, `BaseFlowingFluid.Properties.block`): Tinkers' world fluids are Java's
-/// `<fluid>_fluid` (sunrise#6118); vanilla's and other mods' fluids by their own id, the engine's default.
-pub(crate) fn world_block(fluid: &str) -> String {
-    if fluid.starts_with("tconstruct:") && table().world.iter().any(|w| w == fluid) {
-        format!("{fluid}_fluid")
-    } else {
-        fluid.to_owned()
+/// The registered block state that holds this amount of the fluid in the world.
+pub(crate) fn world_block(host: &dyn Host, fluid: &str, amount: u8) -> Option<BlockState> {
+    let states = host.fluid_states();
+    let FluidDefinition::World { default, .. } = states.definition(host.fluid_key(fluid)?)? else {
+        return None;
+    };
+    if default.is_empty() {
+        return None;
+    }
+    let state = states.legacy_block(default)?;
+    // The definition gives the source state. Set the liquid block level for a partial fill.
+    match amount {
+        8 => Some(state),
+        1..=7 => state.with(host.block_states().metadata()?.as_ref(), "level", &(8 - amount).to_string()).ok(),
+        _ => None,
     }
 }
 

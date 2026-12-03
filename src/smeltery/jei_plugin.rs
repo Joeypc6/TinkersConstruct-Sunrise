@@ -235,7 +235,7 @@ impl JeiPlugin for TinkersPlugin {
             .into_iter()
             .chain(casting_jei::cards(host))
             .chain(jei_more::cards(host));
-        for (category, card) in cards {
+        for (category, mut card) in cards {
             let mut layout = RecipeLayoutBuilder::default();
             for slot in &card.slots {
                 let target = layout.add_slot(slot.role.into(), slot.x as i32, slot.y as i32);
@@ -257,12 +257,20 @@ impl JeiPlugin for TinkersPlugin {
                 target.set_background(!card.bare_fluids.iter().any(|(index, _)| *index == i));
                 target.add_fluid_stack(FluidStack::new(key, fluid.amount));
             }
+            let mut under_slots = Vec::new();
+            if let Some((sprite, uv)) = card.background.take() {
+                clip_under_slots(&mut under_slots, &sprite, uv, [0.0, 0.0], &layout.slots);
+            }
+            for (sprite, uv, at) in card.sprites_under.drain(..) {
+                clip_under_slots(&mut under_slots, &sprite, uv, at, &layout.slots);
+            }
             registration.add_recipe_with_id(
                 RecipeTypeId::new(category),
                 card.id.clone(),
                 Card {
                     recipe: card,
                     layout,
+                    under_slots,
                 },
             );
         }
@@ -325,7 +333,14 @@ impl From<SlotRole> for RecipeIngredientRole {
     }
 }
 
+struct Underlay {
+    sprite: String,
+    uv: [f32; 4],
+    at: [f32; 2],
+}
+
 struct Card {
+    under_slots: Vec<Underlay>,
     recipe: RecipeDef,
     layout: RecipeLayoutBuilder,
 }
@@ -365,7 +380,7 @@ impl RecipeCategory for CategoryDef {
     fn draw(
         &self,
         recipe: &RegisteredRecipe,
-        slots: &[RecipeSlot],
+        _slots: &[RecipeSlot],
         draw: &mut dyn DrawContext,
         origin: [f32; 2],
         _mouse: [f32; 2],
@@ -374,13 +389,10 @@ impl RecipeCategory for CategoryDef {
         let Some(card) = recipe.downcast_ref::<Card>() else {
             return;
         };
+        for Underlay { sprite, uv, at: [x, y] } in &card.under_slots {
+            draw.sprite(sprite, *uv, [origin[0] + x, origin[1] + y, uv[2], uv[3]], None);
+        }
         let card = &card.recipe;
-        if let Some((sprite, uv)) = &card.background {
-            draw_under_slots(draw, sprite, *uv, [0.0, 0.0], origin, slots);
-        }
-        for (sprite, uv, at) in &card.sprites_under {
-            draw_under_slots(draw, sprite, *uv, *at, origin, slots);
-        }
         for (sprite, uv, [x, y]) in &card.sprites {
             draw.sprite(
                 sprite,
@@ -442,14 +454,12 @@ impl RecipeCategory for CategoryDef {
     }
 }
 
-// The built-in viewer paints its 18 px slots before calling the category. Draw
-// the custom background in the areas between those slots so it leaves them visible.
-fn draw_under_slots(
-    draw: &mut dyn DrawContext,
+// Preserve the viewer's 18 px slots by clipping the underlays when recipes are indexed.
+fn clip_under_slots(
+    output: &mut Vec<Underlay>,
     sprite: &str,
     [u, v, width, height]: [f32; 4],
     [x, y]: [f32; 2],
-    origin: [f32; 2],
     slots: &[RecipeSlot],
 ) {
     let mut visible = vec![[x, y, x + width, y + height]];
@@ -479,11 +489,10 @@ fn draw_under_slots(
     }
     for [l, t, r, b] in visible {
         let [w, h] = [r - l, b - t];
-        draw.sprite(
-            sprite,
-            [u + l - x, v + t - y, w, h],
-            [origin[0] + l, origin[1] + t, w, h],
-            None,
-        );
+        output.push(Underlay {
+            sprite: sprite.to_owned(),
+            uv: [u + l - x, v + t - y, w, h],
+            at: [l, t],
+        });
     }
 }
