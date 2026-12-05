@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.12.4-alpha.1
+## 3.12.4
 
 - Built for Sunrise Dev 2026-12-02 (`814d486`), with JEI's recipes shown through Sunrise's built-in JEI. 3.12.3 doesn't fit that build.
 - Guide: the pour scenes play as the game does. The faucet pours, the fluid runs through the channels, the table or
