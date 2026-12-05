@@ -1,8 +1,8 @@
 # Changelog
 
-## 3.12.4 (unreleased)
+## 3.12.4-alpha.1
 
-- Pinned to Sunrise Dev 2026-11-26 (`ba1f24e`). 3.12.3 doesn't fit that build.
+- Built for Sunrise Dev 2026-12-02 (`814d486`), with JEI's recipes shown through Sunrise's built-in JEI. 3.12.3 doesn't fit that build.
 - Guide: the pour scenes play as the game does. The faucet pours, the fluid runs through the channels, the table or
   basin fills at 10 mB a tick, cools for its recipe's time and shows the ingot or block, then the scene starts
   again. Before, the faucet's stream stopped at the first channel and the channels and tables stayed empty.
